@@ -131,7 +131,8 @@ def make_router(
 <style>{PAIRING_CSS}</style>
 <h2>Add device</h2>
 <p class="doc-muted">Type the 6-digit code your robot or script shows you. Codes last
-10 minutes. For robots and scripts, run <code>scripts/agent_pair.py</code> to get one.</p>
+10 minutes. A robot gets one from <code>robot_agent.py --pair</code>; a script from
+<code>scripts/agent_pair.py</code>.</p>
 {notice}
 <form class="pair-form" method="post" action="/dashboard/add-device">
   <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}"

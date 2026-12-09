@@ -1,7 +1,12 @@
 # Plan: every new thing tells you a code
 
-Status: **proposed.** Replaces the shared enrollment token as the way devices,
-robots, and page agents join a hub. Decisions recorded 2026-11-08:
+Status: **in progress.** Built: Step 1a, hashed tokens (#126), and Step 3a,
+keys for robots and scripts (#127, #130). Not started: the hardware check and
+token pinning (Steps 0 and 1b) and board pairing (Step 2), so xiaozhi boards
+still check in with the shared enrollment token.
+
+Replaces the shared enrollment token as the way devices, robots, and page
+agents join a hub. Decisions recorded 2026-11-08:
 
 1. Hard rule #4 changes from "no activation gate" to "no cloud or account
    activation; local pairing with a code is allowed and on by default".

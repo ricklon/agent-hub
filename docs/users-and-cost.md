@@ -61,9 +61,10 @@ groups in the JWT, but only when the provider supports it and the claim is
 configured, and Access trims custom claims near one kilobyte with groups
 dropped first. That is too fragile to hang permissions on. Email is reliable.
 
-Robots stay outside Access entirely. They register on the device port with
-the enrollment token, which is the right mechanism for a headless client and
-already works.
+Robots stay outside Access entirely. They pair on the device port with a
+code a person types into **Add device**, then sign in with their own key
+(#127, #130), which suits a headless client. The shared enrollment token still
+works for robots that can't pair.
 
 ### The hub
 
