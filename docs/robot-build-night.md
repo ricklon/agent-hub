@@ -67,34 +67,15 @@ dashboard.
 
 ## 3. Plug in
 
-```bash
-python robot_agent.py --hub http://HUB_ADDRESS:8003 --owner your-name --name "your robot"
-```
-
-Add `--token TOKEN` if the hub asks for one (any hub on the public internet
-will). The script prints:
-
-```
-registered as mcp-3f9c2b81a04e with 3 tools
-connected — waiting for tool calls
-```
-
-Pass `--id my-robot` to keep the same identity across restarts, so your
-history and settings survive a reboot. Without it you get a fresh agent each
-run — fine for a first try, annoying by the third.
-
-Leave it running. It reconnects on its own if the wifi drops.
-
-### Sign in with a key instead (recommended)
-
 Copy [`scripts/agent_pair.py`](../scripts/agent_pair.py) next to
-`robot_agent.py`, `pip install cryptography`, and add `--pair`:
+`robot_agent.py`, then:
 
 ```bash
-python robot_agent.py --hub http://HUB_ADDRESS:8003 --name "your robot" --pair
+pip install httpx cryptography
+python robot_agent.py --hub http://HUB_ADDRESS:8003 --owner your-name --name "your robot" --pair
 ```
 
-The first run makes a key for your robot and prints a code:
+`--owner` is the name chip you'll filter by on the dashboard. The first run makes a key for your robot and prints a code:
 
 ```
   Pair code: 472 913
@@ -103,24 +84,44 @@ The first run makes a key for your robot and prints a code:
 ```
 
 Type it into **Add device** on the dashboard. You're now the robot's owner,
-and from then on it signs in by itself: there's no token to copy, and nobody
-who learns your robot's name can take it over. The key lives in
+and the script carries on:
+
+```
+registered as mcp-3f9c2b81a04e with 3 tools
+connected — waiting for tool calls
+```
+
+From then on it signs in by itself: there's no token to copy, and nobody who
+learns your robot's name can take it over. It keeps the same identity across
+restarts, so your history and settings survive a reboot. The key lives in
 `~/.config/agent-hub/`. Delete it, or press **Revoke** on Add device, and the
 next run pairs again.
 
-`--id` is optional with `--pair`, because the robot keeps the identity it
-paired with.
+`--pair` needs no token, even on a public hub: the code you type is what lets
+the robot in. (A hub can choose to require the token for pairing too, with
+`server.pairing_requires_enrollment_token`; then the robot says
+`it needs an enrollment token` and you pass `--token` as well.)
+
+Leave it running. It reconnects on its own if the wifi drops.
+
+### The older way: a shared token
+
+Without `--pair`, a robot registers with the hub's shared enrollment token:
+
+```bash
+python robot_agent.py --hub http://HUB_ADDRESS:8003 --owner your-name --name "your robot" \
+    --id my-robot --token TOKEN
+```
+
+An open LAN hub needs no `--token`. Pass `--id` to keep the same identity
+across restarts; without it you get a fresh agent each run. The token is one
+secret shared by everyone at the hub, so prefer `--pair`.
 
 **Already running with `--token`?** Move it to a key without losing anything:
 run it once with `--pair --id YOUR_OLD_ID` and type the code. It stays the same
 agent, with the same persona, history, and owner, and from then on the hub
 refuses `--token` for that id. If someone else owns the agent, they (or an
 admin) must type the code.
-
-`--pair` needs no `--token`, even on a public hub: the code you type is what
-lets the robot in. (A hub can choose to require the token for pairing too,
-with `server.pairing_requires_enrollment_token`; then the robot says
-`it needs an enrollment token` and you pass `--token` as well.)
 
 ## 4. Drive it from the dashboard
 
@@ -189,7 +190,7 @@ Nothing to install on a laptop; flash it and point it at the hub.
 
 | What you see | What it means |
 | --- | --- |
-| `it needs an enrollment token` | The hub is not open to anyone; ask for the token and pass `--token`. |
+| `it needs an enrollment token` | You ran without `--pair` on a hub that isn't open. Add `--pair` and type the code. |
 | `this agent signs in with its key` | That id was paired with a key. Run with `--pair`, or pick another `--id`. |
 | `That code doesn't match anything waiting` | Check the digits, or the code expired (10 minutes). Run the robot again for a new one. |
 | `stream dropped; reconnecting` | Network hiccup. It retries by itself; if it repeats, check you can reach the hub address. |

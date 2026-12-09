@@ -634,8 +634,13 @@ require a secure context and a stable origin.
 
 Before treating this as production internet-facing software, add:
 
-- Per-device enrollment tokens instead of one shared fleet enrollment secret.
-- Rate limiting in the app or proxy.
+- Board pairing, so xiaozhi boards stop sharing one fleet enrollment secret.
+  Robots and scripts already pair with a code and their own key (#127, #130),
+  and each board's voice connection already gets its own token, stored hashed
+  (#126).
+- Rate limiting beyond pairing. Pairing attempts are capped per IP and per
+  hub, and wrong codes per person, but check-in, registration and the voice
+  socket have no limits in the app.
 - A firewall or compose override that binds raw app ports to localhost when
   all access goes through a local reverse proxy.
 - Regular backups for `data/registry.db`, transcripts, and captured images.
