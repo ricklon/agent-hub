@@ -56,8 +56,16 @@ def _app(
     identity: OperatorIdentity | None = _RICK,
     role: str = OperatorRole.OPERATOR.value,
     enrollment_token: str = "",
+    pairing_requires_enrollment_token: bool = False,
 ) -> AsyncClient:
-    settings = Settings.from_dict({"server": {"enrollment_token": enrollment_token}})
+    settings = Settings.from_dict(
+        {
+            "server": {
+                "enrollment_token": enrollment_token,
+                "pairing_requires_enrollment_token": pairing_requires_enrollment_token,
+            }
+        }
+    )
     app = FastAPI()
     app.include_router(make_agent_api_router(store, settings))
     app.include_router(make_pairing_router(store, settings))
@@ -212,6 +220,23 @@ async def test_the_old_token_door_is_closed_for_a_keyed_agent(store: RegistrySto
     assert other.status_code == 200  # agents without keys are unaffected
 
 
+async def test_a_token_robot_moves_to_a_key_and_keeps_its_agent(store: RegistryStore) -> None:
+    """Migration: pairing with an old token robot's id keeps its row and persona."""
+    await store.create_persona("arm-helper", system_prompt="be careful")
+    key = Ed25519PrivateKey.generate()
+    async with _app(store) as c:
+        old = await c.post("/agent/register", json={"agent_id": "robot-old", "tools": []})
+        assert old.status_code == 200
+        await store.assign_persona("robot-old", "arm-helper")
+        await _pair(c, key, agent_id="robot-old")
+        signed_in = await c.post("/agent/session", json=_signed(key, "robot-old"))
+        token_again = await c.post("/agent/register", json={"agent_id": "robot-old", "tools": []})
+    assert signed_in.status_code == 200
+    assert token_again.status_code == 409  # the token door closes once it has a key
+    persona = await store.get_persona_for_device("robot-old")
+    assert persona is not None and persona.name == "arm-helper"
+
+
 async def test_pairing_a_new_key_replaces_the_old_one(store: RegistryStore) -> None:
     first, second = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
     async with _app(store) as c:
@@ -256,9 +281,24 @@ async def test_attempts_are_limited_per_address(store: RegistryStore, monkeypatc
     assert statuses == [200, 200, 429]
 
 
-async def test_the_enrollment_token_filters_who_may_ask(store: RegistryStore) -> None:
+async def test_pairing_needs_no_enrollment_token_by_default(store: RegistryStore) -> None:
+    """A hub with a token (the droplet) still lets a robot ask to pair without it."""
     key = Ed25519PrivateKey.generate()
     async with _app(store, enrollment_token="class-secret") as c:
+        started = await c.post("/agent/pair/start", json={"public_key": _public(key)})
+        register = await c.post("/agent/register", json={"agent_id": "robot-tok"})
+    assert started.status_code == 200
+    # Asking grants nothing: no agent exists until a person types the code.
+    assert await store.get_agent(started.json()["agent_id"]) is None
+    # The token still guards the token-based route.
+    assert register.status_code == 401
+
+
+async def test_the_enrollment_token_filters_who_may_ask(store: RegistryStore) -> None:
+    key = Ed25519PrivateKey.generate()
+    async with _app(
+        store, enrollment_token="class-secret", pairing_requires_enrollment_token=True
+    ) as c:
         without = await c.post("/agent/pair/start", json={"public_key": _public(key)})
         with_it = await c.post(
             "/agent/pair/start",

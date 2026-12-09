@@ -72,7 +72,8 @@ def make_router(store: RegistryStore, settings: Settings) -> APIRouter:
 
     Args:
         store: Registry store; pairing shares its database.
-        settings: Server settings: enrollment token, trusted proxies.
+        settings: Server settings: enrollment token (and whether pairing needs
+            it), trusted proxies.
 
     Returns:
         Router serving /agent/pair/start, /agent/pair/poll and /agent/session.
@@ -80,7 +81,14 @@ def make_router(store: RegistryStore, settings: Settings) -> APIRouter:
     router = APIRouter()
     pairing = PairingRegistry(store.session_factory)
     nonces = NonceCache()
-    enrollment_token = settings.server.enrollment_token
+    # The enrollment token filters pair/start only when asked to. A code is the
+    # trust here; the token is a shared secret a robot builder may not have
+    # (the droplet generates one), and needing it defeats key pairing.
+    enrollment_token = (
+        settings.server.enrollment_token
+        if settings.server.pairing_requires_enrollment_token
+        else ""
+    )
     trusted_proxies = parse_trusted_proxies(settings.server.trusted_proxies)
 
     async def _json_body(request: Request) -> dict[str, Any]:
