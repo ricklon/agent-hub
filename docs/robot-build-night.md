@@ -125,7 +125,9 @@ with `server.pairing_requires_enrollment_token`; then the robot says
 ## 4. Drive it from the dashboard
 
 Open the dashboard, find your robot (filter by your name with the **Show:**
-chips), and click it.
+chips), and click it. On a hub with sign-in, press **Claim** first: until you
+do, only an admin can open its conversations or drive it, and once you have,
+nobody else can. (`--pair` claims it for you when you type the code.)
 
 - **Tool console** — every tool you declared, each with a box for JSON
   arguments and a Call button. No model, no cost, no guessing: this answers
@@ -230,10 +232,15 @@ Behind Caddy, `/agent/*` and `/mcp/v1/*` are proxied to that port.
 - **Claiming vs the owner label.** `--owner` is a string a robot says about
   itself, so it is shown as an *unverified label*. The **Claim** button on an
   agent page records the signed-in operator's verified identity instead, and
-  the **mine** filter chip keys off that. Claiming still does not restrict who
-  can drive a robot: anyone with dashboard access can drive anyone's. That is
-  deliberate for a room where everyone is building together; it is not
-  multi-tenancy.
+  the **mine** filter chip keys off that.
+- **A robot is its owner's.** On a hub with sign-in, an agent's conversations,
+  transcripts, photos and controls are open only to whoever claimed it, and to
+  admins. Everyone still sees every agent's name and owner in the list, so
+  they can find theirs. An agent nobody has claimed is admin-only until
+  someone claims it, and nobody but an admin can claim one that's already
+  claimed. Robots go home with their makers and hear their households, so
+  being signed in isn't enough to read one. A hub without sign-in (LAN, class
+  night) is unchanged: everyone sees everything.
 - **Reload Caddy after deploying** if `/agent/*` returns 404. The deploy
   recreates only the app container, so a Caddyfile change needs
   `docker exec agent-hub-caddy-1 caddy reload --config /etc/caddy/Caddyfile`.

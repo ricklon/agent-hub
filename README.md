@@ -192,7 +192,8 @@ uv run python -m agent_hub.server
 Open **`http://localhost:8001/dashboard/`** in a browser. Devices will
 appear there as they connect. With Cloudflare Access identity enabled, verified
 people are provisioned as read-only viewers unless their email is configured as
-an admin. Admins can manage roles from **Operators** and review the latest 200
+an admin. Each agent's conversations, photos and controls are open only to the
+person who claimed it and to admins; everyone sees the list of agents. Admins can manage roles from **Operators** and review the latest 200
 authenticated dashboard changes from **Audit**. Audit records contain action
 metadata only, never prompts, transcripts, tokens, or submitted form values. The
 home view summarizes fleet health, prioritizes degraded and offline agents with
