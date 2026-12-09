@@ -111,6 +111,17 @@ next run pairs again.
 `--id` is optional with `--pair`, because the robot keeps the identity it
 paired with.
 
+**Already running with `--token`?** Move it to a key without losing anything:
+run it once with `--pair --id YOUR_OLD_ID` and type the code. It stays the same
+agent, with the same persona, history, and owner, and from then on the hub
+refuses `--token` for that id. If someone else owns the agent, they (or an
+admin) must type the code.
+
+`--pair` needs no `--token`, even on a public hub: the code you type is what
+lets the robot in. (A hub can choose to require the token for pairing too,
+with `server.pairing_requires_enrollment_token`; then the robot says
+`it needs an enrollment token` and you pass `--token` as well.)
+
 ## 4. Drive it from the dashboard
 
 Open the dashboard, find your robot (filter by your name with the **Show:**
@@ -196,8 +207,16 @@ Behind Caddy, `/agent/*` and `/mcp/v1/*` are proxied to that port.
   role approves codes on **Add device**, and **Revoke** there signs a robot out.
 - **Set `server.enrollment_token`** on any hub reachable from the internet.
   Without it, registration is open to anyone who can reach the port, which is
-  the right default only on a trusted LAN. Hand the token out at the start of
-  the night.
+  the right default only on a trusted LAN. It gates `--token` robots and
+  xiaozhi boards (Coglet included); `--pair` robots don't need it. Hand it out
+  only to builders whose robots can't pair, and change it after the night.
+- **Getting the token without your laptop.** On a droplet built with
+  `deploy/cloud-init.sh` it is in `/root/agent-hub-credentials.txt`. From any
+  browser, phone included: sign in to DigitalOcean, open the droplet, choose
+  **Access → Launch Droplet Console**, and run
+  `cat /root/agent-hub-credentials.txt`. A Coglet or other fork-firmware board
+  takes it on its serial console (or the Web Programmer's console):
+  `!server https://HUB_HOSTNAME/xiaozhi/ota/?enrollment_token=TOKEN`.
 - **Builders need dashboard access.** Each builder's email must be allowed by
   the Cloudflare Access policy. A one-time PIN policy is the least friction:
   they type an email, get a code, and they are in, with no account to create.

@@ -83,6 +83,11 @@ class ServerConfig:
     # Comma-separated verified emails granted admin during provisioning/login.
     dashboard_admin_emails: str = ""
     enrollment_token: str = ""
+    # Whether /agent/pair/start also demands the enrollment token. Off by
+    # default: a pairing attempt grants nothing until a person types its code,
+    # and attempts are rate-limited, so robots on a public hub pair with no
+    # shared secret. Turn on to stop strangers from even queueing attempts.
+    pairing_requires_enrollment_token: bool = False
     # Role given to a Cloudflare Access identity the hub has never seen. The
     # Access policy is the guest list; this decides what being on it means.
     # "viewer" keeps the cautious default (read the dashboard, press nothing);
@@ -211,6 +216,11 @@ class Settings:
                 dashboard_access_audience=str(srv.get("dashboard_access_audience", "")),
                 dashboard_admin_emails=str(srv.get("dashboard_admin_emails", "")),
                 enrollment_token=str(srv.get("enrollment_token", "")),
+                pairing_requires_enrollment_token=config_bool(
+                    srv.get("pairing_requires_enrollment_token"),
+                    False,
+                    key="server.pairing_requires_enrollment_token",
+                ),
                 dashboard_default_role=str(srv.get("dashboard_default_role", "viewer")),
                 page_agents_allow_anonymous=config_bool(
                     srv.get("page_agents_allow_anonymous"),

@@ -295,6 +295,12 @@ do: signing the individual calls that do something, and short-lived session
 tokens. Revoking already ends a session straight away, because it clears the
 token.
 
+**Changed after the first build night:** pairing no longer checks the
+enrollment token unless `server.pairing_requires_enrollment_token` is on. The
+droplet always has a token, so requiring it meant every robot builder still
+needed the shared secret, which is what pairing exists to remove. The
+per-IP and per-hub attempt limits are the filter on a public hub.
+
 Add the keys table, keyed registration with pairing codes, challenge login,
 short-lived session tokens, signed calls that do something, and the pairing
 helper. `enrollment_token` becomes an optional pre-filter that stops strangers

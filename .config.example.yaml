@@ -26,6 +26,12 @@ server:
   # Optional shared secret required during device check-in.
   # Leave empty for trusted LAN/classroom auto-registration.
   enrollment_token: ""
+  # Whether robots pairing with a key (/agent/pair/start) must also send the
+  # enrollment token. Off by default: a pairing attempt grants nothing until a
+  # person types its code on Add device, and attempts are rate-limited, so a
+  # robot can pair with a public hub without being handed the shared secret.
+  # Turn on to keep strangers from even queueing attempts.
+  pairing_requires_enrollment_token: false
   # Role given to a Cloudflare Access identity the hub has never seen before.
   # The Access policy is the guest list; this decides what being on it means.
   #   viewer   — read the dashboard, press nothing (default, cautious)

@@ -309,6 +309,7 @@ All settings can be set via environment variables using the pattern
 | `AGENT_HUB_SERVER_DASHBOARD_DEFAULT_ROLE` | `viewer` | Role for a Cloudflare Access identity the hub has not seen before. `operator` suits an event where everyone admitted is a builder; `admin` is refused |
 | `AGENT_HUB_SERVER_PAGE_AGENTS_ALLOW_ANONYMOUS` | `false` | Page agents need a signed-in Cloudflare Access user. On a hub without Access (LAN, class night, local dev) set `true` to allow them; they all belong to owner `local` |
 | `AGENT_HUB_SERVER_ENROLLMENT_TOKEN` | — | Optional shared check-in secret; empty allows LAN/classroom auto-registration; also gates robot registration on `/agent/register` |
+| `AGENT_HUB_SERVER_PAIRING_REQUIRES_ENROLLMENT_TOKEN` | `false` | Whether robots pairing with a key (`/agent/pair/start`) must also send the enrollment token. Off: a code typed on **Add device** is the trust, so robots pair with a public hub without the shared secret |
 | `AGENT_HUB_LLM_FREE_ONLY` | `false` | Free mode: agents run free OpenRouter models unless their owner has **paid models** (Operators page); admins always do |
 | `AGENT_HUB_LLM_OPENAI_FALLBACK_MODELS` | — | OpenRouter models to fall back to, comma-separated, when a persona's model is rate-limited or down; a `:free` model only falls back to `:free` ones |
 | `AGENT_HUB_SERVER_DASHBOARD_IMAGE_ROOT` | `data/images` | Directory the dashboard may serve captured images from |
