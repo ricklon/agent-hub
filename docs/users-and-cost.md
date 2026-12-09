@@ -111,8 +111,16 @@ This is honestly a stopgap. It removes the promote-each-person step without
 addressing ownership or cost.
 
 **Step two — the workspace.** Ownership grants driving rights: you may drive
-what you own, view everything, and staff may do anything. Add a "my bots"
-home. No new dependencies, no schema beyond what PR #79 added.
+what you own, and staff may do anything. Add a "my bots" home. No new
+dependencies, no schema beyond what PR #79 added.
+
+*Built, extended to privacy (2026-12-08):* on a hub with sign-in, an agent's
+conversations, transcripts, photos and controls are its owner's and admins'
+(`dashboard/ownership.py`). This replaced "view everything" once the hub's
+users became individuals at a makerspace who take their robots home. Names
+and owners stay listed for everyone. An unclaimed agent is admin-only until
+someone claims it, and only an admin can claim an agent that's already
+claimed. The "my bots" home is still to do.
 
 **Step three — bring your own key.** OpenRouter OAuth, a per-user key, key
 routing by initiator, and per-user spend. The hub key becomes the fallback
@@ -125,14 +133,16 @@ for anyone who has not connected one, held to the free tier.
 - **Storing user keys is a real security burden**, even keys obtained by
   OAuth and revocable by their owner. It wants encryption at rest and a
   written answer to "what happens when the database leaks".
-- **Step two changes behaviour for existing hubs.** Today any operator can
-  drive any device. Scoping to ownership means an unclaimed device is
-  drivable by anyone until someone claims it, which is the sane migration,
-  but it should be stated rather than discovered.
-- **"View everything" is a deliberate choice**, not an oversight. Transcripts
-  are conversations, and on a shared hub they are visible to everyone
-  admitted. That is fine for a makerspace and wrong for a workplace. A hub
-  that needs privacy between users needs step two extended to transcripts.
+- **Step two changed behaviour for existing hubs with sign-in.** Before it,
+  any operator could drive any device and read any transcript. Now an
+  unclaimed agent is admin-only until someone claims it. That adds a click
+  for every builder (**Claim**, or `--pair`, which claims for you), and it
+  was chosen over "unclaimed is open to all" because an unclaimed robot's
+  past conversations would otherwise be readable by anyone.
+- **Claiming an unclaimed agent grants its whole history**, including what
+  it heard before the claim. Pairing with a spoken code (see
+  `device-and-agent-pairing-plan.md`) is what ties a claim to the person
+  holding the robot.
 
 ## References
 

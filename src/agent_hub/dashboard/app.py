@@ -41,6 +41,11 @@ from agent_hub.dashboard.authorization import DashboardAuthorization
 from agent_hub.dashboard.conversation import make_conversation_router
 from agent_hub.dashboard.conversation_ui import CONVERSATION_CSS, CONVERSATION_SCRIPT
 from agent_hub.dashboard.overview import render_fleet_overview, render_health_strip
+from agent_hub.dashboard.ownership import (
+    image_owner,
+    make_agent_access_check,
+    may_use_agent,
+)
 from agent_hub.dashboard.page_run import (
     PAGE_RUN_CSS,
     make_page_run_router,
@@ -167,6 +172,9 @@ def make_router(
             Depends(auth.authenticate),
             Depends(auth.require_same_origin),
             Depends(auth.require_write),
+            # An agent's data and controls are its owner's (and admins'):
+            # see ownership.py. Covers every route with a {device_id}.
+            Depends(make_agent_access_check(store)),
         ]
     )
     router.include_router(make_conversation_router(store, config))
@@ -209,11 +217,19 @@ def make_router(
     # ── Static image serving ──────────────────────────────────────────────────
 
     @router.get("/dashboard/image")
-    async def serve_image(path: str) -> Response:
-        """Serve a saved device capture JPEG by filesystem path."""
+    async def serve_image(path: str, request: Request) -> Response:
+        """Serve a saved device capture JPEG by filesystem path, to its owner."""
         p = _dashboard_image_path(path)
         if p is None or not p.exists() or p.suffix.lower() not in (".jpg", ".jpeg", ".png"):
             return Response(status_code=404)
+        identity = getattr(request.state, "operator_identity", None)
+        role = _role(request)
+        if identity is not None and role != OperatorRole.ADMIN.value:
+            # A photo is its robot's owner's. One outside any agent's folder
+            # is shown to admins only.
+            owner = await image_owner(store, image_root, p)
+            if owner is None or not may_use_agent(owner, identity, role):
+                return Response(status_code=403)
         media_type = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
         return Response(content=p.read_bytes(), media_type=media_type)
 
@@ -353,6 +369,20 @@ def make_router(
             return HTMLResponse("<p>Agent not found.</p>", status_code=404)
         if is_named_page_agent(agent):
             return _named_page_ownership_refusal(agent, identity, _role(request))
+        role = _role(request)
+        if (
+            agent.owner_subject
+            and agent.owner_subject != identity.subject
+            and role != OperatorRole.ADMIN.value
+        ):
+            # Claiming would take someone's robot, and with it their
+            # conversations and photos. An admin can release it first.
+            return HTMLResponse(
+                _claim_panel(agent, identity, role)
+                + '<p class="msg" style="color:#d29922">That agent belongs to someone '
+                "else. An admin can release it.</p>",
+                status_code=403,
+            )
         await store.claim_agent(device_id, identity.subject, identity.email)
         agent = await store.get_agent(device_id)
         return HTMLResponse(_claim_panel(agent, identity, _role(request)))
@@ -1146,6 +1176,9 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
         agent = await store.get_agent(device_id)
         if agent is None:
             return HTMLResponse(_render_page(request, "<p>Agent not found.</p>"))
+        identity = getattr(request.state, "operator_identity", None)
+        if not may_use_agent(agent, identity, _role(request)):
+            return HTMLResponse(_render_page(request, _stranger_view(agent, identity, request)))
         persona = await store.get_persona_for_device(device_id)
         all_personas = await store.list_personas()
         dev = session_state.get_state(device_id)
@@ -3167,6 +3200,23 @@ def _role(request: Request) -> str:
     return str(getattr(request.state, "operator_role", OperatorRole.ADMIN.value))
 
 
+def _stranger_view(agent: Agent, identity: OperatorIdentity | None, request: Request) -> str:
+    """The agent page for someone who may not open it: who owns it, and Claim."""
+    name = html.escape(agent.label or agent.device_id)
+    why = (
+        "It belongs to someone else, so its conversations, photos and controls are theirs."
+        if agent.owner_subject
+        else "Nobody has claimed it yet. If it's yours, claim it to see its conversations "
+        "and drive it."
+    )
+    return (
+        f"<h2>{name}</h2>"
+        f'<p class="doc-muted">{html.escape(agent.device_id)} · {html.escape(agent.kind)}</p>'
+        f"{_claim_panel(agent, identity, _role(request))}"
+        f'<p style="margin-top:0.8rem">{why}</p>'
+    )
+
+
 def _claim_panel(
     agent: Agent | None,
     identity: OperatorIdentity | None,
@@ -3217,7 +3267,8 @@ def _claim_panel(
             'hx-swap="outerHTML" style="display:inline">'
             f'<button type="submit" style="background:#30363d">{button}</button></form> '
         )
-    if identity is not None and not claimed_by_me:
+    may_claim = not agent.owner_subject or role == OperatorRole.ADMIN.value
+    if identity is not None and not claimed_by_me and may_claim:
         actions += (
             f'<form hx-post="/dashboard/agents/{device_id}/claim" hx-target="#claim-panel" '
             'hx-swap="outerHTML" style="display:inline">'
