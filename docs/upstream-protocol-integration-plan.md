@@ -1,32 +1,50 @@
 # Upstream protocol integration plan
 
-Status: planning branch `upstream-protocol-integration-plan`
+Status: proposed (PR #131). Upstream baseline and local status re-checked
+2026-12-08 against `main` at `2764127` (#130).
 
 This plan tracks the work needed to keep `agent-hub` compatible with the
 current upstream xiaozhi firmware/server protocol while preserving this repo's
-scope: a clean Python reimplementation, WebSocket-first, no activation gate,
-SQLite registry, and no upstream vendoring.
+scope: a clean Python reimplementation, WebSocket-first, local pairing as the
+only gate (see `docs/device-and-agent-pairing-plan.md`), SQLite registry, and
+no upstream vendoring.
 
 ## Upstream baseline
 
-- `xinnan-tech/xiaozhi-esp32-server` latest observed tag: `v0.9.5`
-  from 2026-06-30.
-- Recent upstream server commits after that tag include server-side AEC,
-  async/deadlock fixes, FunASR language migration, and agent history/snapshot
-  work.
-- `78/xiaozhi-esp32` latest observed firmware release: `v2.2.6`.
-- Current firmware docs describe:
-  - `Protocol-Version` WebSocket handshake header.
-  - `hello.version` matching the configured binary protocol version.
+- `xinnan-tech/xiaozhi-esp32-server` latest tag: `v0.9.8`. The plan was first
+  written against `v0.9.5` (2026-06-30).
+- `78/xiaozhi-esp32` latest release: `v2.6.0` (2026-11-14), after `v2.3.0`,
+  `v2.4.0` (the ESP-IDF 6.0 migration), `v2.4.2`, `v2.5.0` and `v2.5.2`. The
+  plan was first written against `v2.2.6`.
+- **What our devices run.** The `ricklon/xiaozhi-esp32` fork is based on
+  upstream `v2.2.6` plus 31 commits (to 2026-05-29) and reports `2.2.7`.
+  Coglet's C3/C6 run Coglet's own `firmware/app` (`0.1.x`). All of them use
+  the legacy MCP flow and binary protocol v1.
+- Firmware docs at `v2.6.0` describe:
+  - `Protocol-Version` WebSocket handshake header, and `hello.version`
+    matching the configured binary protocol version.
   - WebSocket binary protocol versions 1, 2, and 3.
-  - `features.mcp` and optional `features.aec`.
-  - MCP over transport-wrapped JSON-RPC.
-  - `tools/list` pagination and `withUserTools`.
+  - `features.mcp`, optional `features.aec`, and (new since 2.2.6) optional
+    `features.glyph_push` with a `text_font` block (`docs/glyph-push.md`).
+  - **MCP, largely rewritten** (`docs/mcp-protocol.md`). A "modern" flow for
+    MCP revision `2026-07-28`: `server/discover`, no `initialize`, and
+    `params._meta` on every request. Firmware is dual-version and keeps the
+    legacy flow: a legacy backend's `initialize` → `tools/list` →
+    `tools/call` still works with a dual-version device. A device that also
+    supports the modern flow reports `mcp_20260728` in its capabilities.
+  - `tools/list` pagination via `nextCursor`, and `withUserTools`. Leaving
+    `withUserTools` out means `false`: it is a visibility filter, not
+    authorization.
+  - New: `docs/ota.md` documents check-in in full, including **activation**
+    (v1 without serial-number proof, v2 with a provisioned serial number).
+    This is the flow the pairing plan's Step 2 builds on.
+  - New: `docs/notify.md`, a one-way `{"type":"notify","audio_url",
+    "subtitles"}` voice notification for an idle device.
   - MQTT+UDP as a separate transport family.
 
 ## Current local status
 
-Re-checked against `main` at `94b5b2a` (#117).
+Re-checked against `main` at `2764127` (#130).
 
 Implemented locally:
 
@@ -34,11 +52,18 @@ Implemented locally:
   (`server/checkin.py`, covered in `tests/server/test_checkin.py`).
 - Upstream-compatible check-in response keys:
   `server_time`, `firmware`, `websocket` (`CheckinResponse.to_json`).
+  `firmware.version` echoes the device's own version; no update is offered.
 - Additive check-in response fields: `mode` (`assistant` /
   `transcription`), `websocket.token`, optional `image`, and optional
   `heartbeat` block.
-- Enrollment token accepted from header, Bearer, query, or body; a valid
-  first check-in still auto-binds `hub-default`.
+- Enrollment token accepted from header, Bearer, query, or body. With a token
+  configured, each check-in issues a per-device WebSocket token, stored as a
+  SHA-256 hash (#126). An agent paired with a key gets no token from
+  check-in (#127).
+- No activation block in check-in yet. Robots and scripts pair with a code
+  and an Ed25519 key over `/agent/pair/*` (#127), with no enrollment token
+  needed (#130). Board pairing over upstream activation is the pairing plan's
+  Step 2.
 - Authenticated device heartbeat at `POST /xiaozhi/heartbeat/`
   (`server/heartbeat.py`).
 - WebSocket `hello` response with `type: hello`, `transport: websocket`,
@@ -46,18 +71,22 @@ Implemented locally:
 - `ClientHello` reads `features.mcp`, `features.emoji`, and
   `features.transcription`.
 - Raw Opus WebSocket binary frames, equivalent to protocol version 1.
-- Device MCP in `server/mcp_client.py`: initialize, `tools/list` following
-  `nextCursor`, and `tools/call`. Messages with no `id` (notifications)
-  are ignored silently and don't create pending futures.
+- Device MCP in `server/mcp_client.py`, legacy flow: `initialize`,
+  `tools/list` following `nextCursor`, and `tools/call`. Messages with no
+  `id` (notifications) are ignored silently and don't create pending futures.
 - Vision upload capability passed through MCP initialize; camera uploads
   with `purpose=transcript` are capture-only.
+- `abort` from the device stops the reply and keeps the session.
+- Hub-originated `{"type":"keepalive"}` every `server.keepalive_seconds`
+  (60 s), so an idle session survives the firmware's 120 s timeout. **Not an
+  upstream message:** firmware logs `Unknown message type: keepalive`.
 - JSON repair guard for the known firmware `)` serialization bug
   (`ws_session.py`).
 - `skills/xiaozhi-protocol/SKILL.md` exists, so the Phase 5 skill item is
   done.
 
-Not device protocol: `server/mcp_bridge.py` is now the browser page-agent
-bridge. Its `_MCP_PROTOCOL_VERSION` is the MCP spec version, not the
+Not device protocol: `server/mcp_bridge.py` is the browser page-agent and
+robot bridge. Its `_MCP_PROTOCOL_VERSION` is the MCP spec version, not the
 xiaozhi `Protocol-Version`.
 
 Known gaps (all still open):
@@ -66,11 +95,18 @@ Known gaps (all still open):
   `ClientHello` doesn't parse `version`, and `ws_session.py` doesn't read
   the header.
 - No parser/encoder for WebSocket binary protocol version 2 or 3.
-- `features.aec` is ignored.
+- `features.aec` and `features.glyph_push` are ignored.
 - `tools/list` sends no `params` on the first page and only `{"cursor"}`
-  on later pages, never `withUserTools: false`.
+  on later pages. Upstream treats an omitted `withUserTools` as `false`, so
+  this already gets the right filter; Phase 4 makes it explicit.
+- Only the legacy MCP flow. No `server/discover` and no `_meta`, which is
+  fine while upstream firmware stays dual-version.
+- `handle_message` parses `id` with `int()`. Fine for the integer IDs the hub
+  sends, but a string ID (which modern MCP allows) would raise.
+- No `notify` support.
 - No regression fixtures from current real firmware handshakes
-  (`tests/fixtures/` does not exist).
+  (`tests/fixtures/` does not exist), and none from any firmware newer than
+  the fork's 2.2.x base.
 - Device MCP notifications are dropped, not logged.
 - MQTT+UDP is not implemented, and neither `README.md` nor
   `docs/device-setup.md` says it's out of scope.
@@ -234,7 +270,9 @@ privileged/user-only tools out of autonomous LLM use.
 Work:
 
 - Change initial `tools/list` request to:
-  `{"cursor": "", "withUserTools": false}`.
+  `{"cursor": "", "withUserTools": false}`. Upstream already reads an
+  omitted `withUserTools` as `false`, so this is for explicitness and for a
+  test that pins it, not a behaviour change.
 - Keep paginated requests explicit:
   `{"cursor": next_cursor, "withUserTools": false}`.
 - Add support for device-initiated MCP notifications by logging or dispatching
