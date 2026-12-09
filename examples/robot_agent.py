@@ -8,24 +8,28 @@ be tested from the browser without you writing any UI.
 
 Run it:
 
-    python robot_agent.py --hub http://hub.local:8003 --name "Rick's gripper" \\
-        --owner rick --token YOUR_ENROLLMENT_TOKEN
+    pip install httpx cryptography
+    python robot_agent.py --hub http://hub.local:8003 --name "Rick's gripper" --pair
 
-Only `--hub` is required on an open LAN hub. The enrollment token is required
-on a hub that is reachable from the internet; ask whoever runs it.
+`--pair` needs `agent_pair.py` (from the hub's `scripts/`) next to this file.
+The first run prints a 6-digit code; type it into **Add device** on the
+dashboard, and you become the robot's owner. After that the robot signs in by
+itself with a key kept in `~/.config/agent-hub/`: there is no secret to copy,
+and nobody else can take over its identity. This works on a hub reachable from
+the internet too, with no enrollment token.
 
-Add `--pair` to sign in with a key instead of a token (recommended). The first
-run prints a 6-digit code; type it into **Add device** on the dashboard. After
-that the robot signs in by itself, and nobody else can take over its identity.
-`--pair` needs `agent_pair.py` (from the hub's `scripts/`) next to this file,
-and `pip install cryptography`.
+The older way, without `--pair`, registers with the hub's shared enrollment
+token instead (`--token YOUR_ENROLLMENT_TOKEN`; an open LAN hub needs none).
+That token is one secret shared by everyone using the hub, so prefer
+`--pair`. To move a `--token` robot to a key without losing its history, run
+it once with `--pair --id YOUR_OLD_ID` and type the code.
 
 Adding a tool is two steps: write a function, add an entry to TOOLS. A tool
 receives the arguments the model (or a person in the dashboard console) sent
 and returns a string, which is what the model sees. Raise an exception to
 report failure; the hub shows the message.
 
-Dependencies: httpx (`pip install httpx`). Nothing else.
+Dependencies: httpx, plus cryptography for `--pair`. Nothing else.
 """
 
 from __future__ import annotations
@@ -159,7 +163,8 @@ class RobotAgent:
         if resp.status_code == 401:
             raise SystemExit(
                 "The hub refused registration: it needs an enrollment token.\n"
-                "Pass --token, or ask whoever runs the hub for it."
+                "Use --pair to sign in with a code instead, or pass --token\n"
+                "if whoever runs the hub gave you one."
             )
         resp.raise_for_status()
         data = resp.json()
@@ -292,9 +297,11 @@ def main() -> None:
     parser.add_argument("--owner", default="", help="your name, so you can filter to your robots")
     parser.add_argument("--id", default="", help="stable agent id (defaults to a new one)")
     parser.add_argument("--persona", default="", help="persona to bind, e.g. hero-robot")
-    parser.add_argument("--token", default="", help="enrollment token, if the hub needs one")
+    parser.add_argument("--token", default="", help="enrollment token (older way; prefer --pair)")
     parser.add_argument(
-        "--pair", action="store_true", help="sign in with a key, pairing with a code the first time"
+        "--pair",
+        action="store_true",
+        help="sign in with a key, pairing with a code the first time (recommended)",
     )
     args = parser.parse_args()
 
