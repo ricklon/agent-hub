@@ -445,7 +445,13 @@ public internet. See [`docs/deployment.md`](docs/deployment.md).
 
 ## License
 
-TBD.
+agent-hub's own code and docs are licensed under the
+[Apache License 2.0](LICENSE).
+
+Some dependencies use other licences. `piper-tts`, and `phonemizer-fork`
+(pulled in by `kittentts`), are GPL-3.0; `edge-tts`, `num2words` and `soxr`
+are LGPL. That doesn't change agent-hub's licence, but if you redistribute
+a built image or bundle that includes them, follow their terms too.
 
 ## See also
 
