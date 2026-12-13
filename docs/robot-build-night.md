@@ -152,6 +152,26 @@ Tools from *other* people's robots can be borrowed by your persona too, if
 their owner marked them safe. That is the **Linked agents** section of the
 persona editor.
 
+## A CardputerZero, or any Linux machine
+
+[`examples/cardputer_agent.py`](../examples/cardputer_agent.py) is
+`robot_agent.py` with real tools: show a message, report status and battery,
+speak, and (with `--camera`) take a photo. It only offers what the machine can
+do. Install it on the device without the rest of the hub:
+
+```bash
+sudo apt install git espeak-ng alsa-utils
+uv tool install "git+https://github.com/ricklon/agent-hub#subdirectory=clients/cardputer"
+cardputer-agent --list-tools
+cardputer-agent --hub https://HUB_HOSTNAME --name cardputer --owner your-name --pair
+```
+
+Speech uses [Piper](https://github.com/OHF-Voice/piper1-gpl) on the device
+(64-bit only; it downloads a voice of about 60 MB on first start), and
+`espeak-ng` if Piper can't run. With `--pair` it says the pairing code aloud
+as well as printing it. It has not yet been tried on a real
+CardputerZero.
+
 ## Coglet and other xiaozhi robots
 
 [Coglet](https://github.com/ricklon/coglet) doesn't use `robot_agent.py`. It

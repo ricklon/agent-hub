@@ -30,6 +30,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +99,11 @@ def public_key_line(key: Ed25519PrivateKey) -> str:
     return key.public_key().public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH).decode()
 
 
+# Set this to announce the code some other way too, such as out loud. It is
+# called once per pairing with the six digits, after they have been printed.
+on_code: Callable[[str], None] | None = None
+
+
 def pair(
     hub: str,
     key: Ed25519PrivateKey,
@@ -133,6 +139,11 @@ def pair(
     print(f"\n  Pair code: {code[:3]} {code[3:]}\n", flush=True)
     print("  Open the hub dashboard → Add device, and type it in.", flush=True)
     print(f"  Key {started['fingerprint']}. Waiting…", flush=True)
+    if on_code is not None:
+        try:
+            on_code(code)
+        except Exception as exc:  # the printed code still works
+            print(f"  Could not announce the code: {exc}", file=sys.stderr, flush=True)
     while True:
         time.sleep(POLL_SECONDS)
         status, polled = _post(hub, "/agent/pair/poll", {"attempt_id": started["attempt_id"]})
