@@ -160,11 +160,14 @@ speak, and (with `--camera`) take a photo. It only offers what the machine can
 do. Install it on the device without the rest of the hub:
 
 ```bash
-sudo apt install git espeak-ng alsa-utils
+sudo apt install git espeak-ng alsa-utils pipewire-alsa
 uv tool install "git+https://github.com/ricklon/agent-hub#subdirectory=clients/cardputer"
 cardputer-agent --list-tools
 cardputer-agent --hub https://HUB_HOSTNAME --name cardputer --owner your-name --pair
 ```
+
+`pipewire-alsa` lets `aplay` play through PipeWire. Without it a CardputerZero
+fails with `audio open error: Unknown error 524`.
 
 Speech uses [Piper](https://github.com/OHF-Voice/piper1-gpl) on the device
 (64-bit only; it downloads a voice of about 60 MB on first start), and

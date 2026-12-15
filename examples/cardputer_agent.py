@@ -28,7 +28,8 @@ Only tools this machine can actually run are offered to the hub:
   installed or ``ffmpeg`` and ``/dev/video0`` exist
 
 The camera is opt-in because anyone who can drive the agent can take a picture.
-Piper needs a 64-bit OS and an audio player (``aplay``). Its voice (about
+Piper needs a 64-bit OS and an audio player (``aplay``; on a PipeWire system,
+such as a CardputerZero, install ``pipewire-alsa`` too). Its voice (about
 60 MB) is downloaded on first start; choose another with ``--voice``.
 
 With ``--pair``, the pairing code is spoken as well as printed.
