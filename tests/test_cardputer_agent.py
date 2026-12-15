@@ -6,7 +6,9 @@ import json
 import re
 import sys
 import tomllib
+from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -205,3 +207,33 @@ def test_pairing_code_is_printed_and_announced(
     assert agent_id == "mcp-1"
     assert spoken == ["Your pairing code is 4, 7, 2. 9, 1, 3. Again: 4, 7, 2. 9, 1, 3."]
     assert "472 913" in capsys.readouterr().out
+
+
+async def test_a_player_that_quits_early_reports_why() -> None:
+    async def lots() -> AsyncIterator[bytes]:
+        for _ in range(200):
+            yield b"x" * 65536
+
+    player = ["sh", "-c", "echo 'audio open error 524' >&2; exit 1"]
+
+    with pytest.raises(RuntimeError, match="audio open error 524"):
+        await cardputer_agent._play_stream(player, lots())
+
+
+async def test_a_voice_cut_off_midway_is_not_said_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Dropping(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"x" * 4096
+            raise httpx.ReadError("wifi dropped")
+
+    real = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=Dropping()))
+    monkeypatch.setattr(
+        cardputer_agent.httpx, "AsyncClient", lambda **kw: real(transport=transport, **kw)
+    )
+    monkeypatch.setattr(cardputer_agent, "_stdin_player", lambda: ["cat"])
+    agent = SimpleNamespace(token="t", agent_id="a", hub="http://hub")
+    monkeypatch.setattr(cardputer_agent, "_agent", agent)
+
+    with pytest.raises(RuntimeError, match="cut off"):
+        await cardputer_agent._say_with_hub("hello")

@@ -40,6 +40,9 @@ Speech, ``--speech``:
   (``cardputer-agent[piper]``, or ``uv run --with piper-tts``). Its voice
   (about 60 MB) is downloaded on first start; choose another with ``--voice``.
 
+Either way the sound goes through an audio player (``aplay``). On a PipeWire
+system, such as a CardputerZero, install ``pipewire-alsa`` too.
+
 With ``--pair``, the pairing code is spoken as well as printed.
 
 All other options are ``robot_agent.py``'s.
@@ -214,7 +217,8 @@ async def _say_with_hub(text: str) -> None:
 
     Raises:
         HubSpeechError: Before any sound, when the hub can't be asked or refuses.
-        RuntimeError: When the player fails; the sentence is not said again.
+        RuntimeError: When the player fails, or the connection drops after sound
+            has started; the sentence is not said again.
     """
     agent = _agent
     if agent is None or not agent.token:
@@ -224,6 +228,14 @@ async def _say_with_hub(text: str) -> None:
         raise RuntimeError("no audio player (install alsa-utils for aplay)")
     body = {"agent_id": agent.agent_id, "token": agent.token, "text": text}
     timeout = httpx.Timeout(25.0, connect=5.0)
+    started = False
+
+    async def audio(resp: httpx.Response) -> AsyncIterator[bytes]:
+        nonlocal started
+        async for chunk in resp.aiter_bytes():
+            started = True
+            yield chunk
+
     try:
         async with (
             httpx.AsyncClient(timeout=timeout) as client,
@@ -232,8 +244,10 @@ async def _say_with_hub(text: str) -> None:
             if resp.status_code != 200:
                 detail = (await resp.aread()).decode(errors="replace")[:200]
                 raise HubSpeechError(f"hub voice failed ({resp.status_code}): {detail}")
-            await _play_stream(player, resp.aiter_bytes())
+            await _play_stream(player, audio(resp))
     except httpx.HTTPError as exc:
+        if started:
+            raise RuntimeError(f"the hub's voice was cut off: {exc}") from exc
         raise HubSpeechError(f"hub voice unreachable: {exc}") from exc
 
 
@@ -247,13 +261,18 @@ async def _play_stream(player: list[str], chunks: AsyncIterator[bytes]) -> None:
     )
     assert proc.stdin is not None
     try:
-        async for chunk in chunks:
-            proc.stdin.write(chunk)
-            await proc.stdin.drain()
+        try:
+            async for chunk in chunks:
+                proc.stdin.write(chunk)
+                await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the player quit early; its own message says why
         proc.stdin.close()
         _, err = await asyncio.wait_for(proc.communicate(), 30.0)
     except BaseException:
-        proc.kill()
+        proc.stdin.close()
+        if proc.returncode is None:
+            proc.kill()
         await proc.wait()
         raise
     if proc.returncode != 0:
