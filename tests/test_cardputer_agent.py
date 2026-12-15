@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import tomllib
+from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +36,103 @@ def ran(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(cardputer_agent, "_player", lambda: "aplay")
     monkeypatch.setattr(cardputer_agent.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cardputer_agent, "_voice", object())
+    monkeypatch.setattr(cardputer_agent, "_speech", "local")
     return programs
+
+
+class _FakeAgent:
+    hub = "http://hub"
+    agent_id = "mcp-1"
+    token = "tok"
+
+
+@pytest.fixture
+def hub(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Speak through a fake hub; records the request and what reached the player."""
+    seen: dict[str, Any] = {"status": 200, "played": b"", "requests": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["requests"].append((request.url.path, json.loads(request.content)))
+        return httpx.Response(seen["status"], content=b"RIFFwav-bytes")
+
+    real_client = httpx.AsyncClient
+
+    def client(**kwargs: Any) -> httpx.AsyncClient:
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    async def fake_play(player: list[str], chunks: Any) -> None:
+        async for chunk in chunks:
+            seen["played"] += chunk
+
+    monkeypatch.setattr(cardputer_agent.httpx, "AsyncClient", client)
+    monkeypatch.setattr(cardputer_agent, "_play_stream", fake_play)
+    monkeypatch.setattr(cardputer_agent, "_stdin_player", lambda: ["aplay", "-q", "-"])
+    monkeypatch.setattr(cardputer_agent, "_speech", "hub")
+    monkeypatch.setattr(cardputer_agent, "_agent", _FakeAgent())
+    return seen
+
+
+async def test_say_speaks_with_the_hub_voice_by_default(hub: dict[str, Any]) -> None:
+    assert await cardputer_agent.say({"text": "hello"}) == "said: hello"
+
+    assert hub["requests"] == [
+        ("/agent/tts", {"agent_id": "mcp-1", "token": "tok", "text": "hello"})
+    ]
+    assert hub["played"] == b"RIFFwav-bytes"
+
+
+async def test_say_falls_back_to_espeak_when_the_hub_voice_fails(
+    hub: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub["status"] = 502
+    ran: list[str] = []
+
+    async def fake_run(*command: str, seconds: float = 30.0) -> bytes:
+        ran.append(command[0])
+        return b""
+
+    monkeypatch.setattr(cardputer_agent, "_run", fake_run)
+    monkeypatch.setattr(cardputer_agent.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    await cardputer_agent.say({"text": "hello"})
+
+    assert hub["played"] == b""
+    assert ran == ["espeak-ng"]
+
+
+async def test_say_before_sign_in_needs_espeak(
+    hub: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The pairing code is spoken before there is a token to ask the hub with.
+    monkeypatch.setattr(cardputer_agent, "_agent", None)
+    monkeypatch.setattr(cardputer_agent.shutil, "which", lambda name: None)
+
+    with pytest.raises(RuntimeError, match="not signed in"):
+        await cardputer_agent.say({"text": "hello"})
+
+    assert hub["requests"] == []
+
+
+async def test_play_stream_feeds_the_player_and_reports_its_failure() -> None:
+    async def chunks() -> Any:
+        yield b"abc"
+        yield b"def"
+
+    await cardputer_agent._play_stream(["cat"], chunks())
+    with pytest.raises((RuntimeError, OSError)):
+        await cardputer_agent._play_stream(["false"], chunks())
+
+
+def test_hub_speech_needs_only_a_player(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cardputer_agent, "_stdin_player", lambda: ["aplay", "-q", "-"])
+    monkeypatch.setattr(cardputer_agent, "_piper_usable", lambda: False)
+    monkeypatch.setattr(cardputer_agent.shutil, "which", lambda name: None)
+
+    def names(speech: str) -> set[str]:
+        return {t["name"] for t in cardputer_agent.available_tools(speech=speech)}
+
+    assert "device.say" in names("hub")
+    assert "device.say" not in names("local")
 
 
 async def test_say_uses_espeak_when_piper_cannot_synthesize(
@@ -107,3 +207,33 @@ def test_pairing_code_is_printed_and_announced(
     assert agent_id == "mcp-1"
     assert spoken == ["Your pairing code is 4, 7, 2. 9, 1, 3. Again: 4, 7, 2. 9, 1, 3."]
     assert "472 913" in capsys.readouterr().out
+
+
+async def test_a_player_that_quits_early_reports_why() -> None:
+    async def lots() -> AsyncIterator[bytes]:
+        for _ in range(200):
+            yield b"x" * 65536
+
+    player = ["sh", "-c", "echo 'audio open error 524' >&2; exit 1"]
+
+    with pytest.raises(RuntimeError, match="audio open error 524"):
+        await cardputer_agent._play_stream(player, lots())
+
+
+async def test_a_voice_cut_off_midway_is_not_said_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Dropping(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"x" * 4096
+            raise httpx.ReadError("wifi dropped")
+
+    real = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=Dropping()))
+    monkeypatch.setattr(
+        cardputer_agent.httpx, "AsyncClient", lambda **kw: real(transport=transport, **kw)
+    )
+    monkeypatch.setattr(cardputer_agent, "_stdin_player", lambda: ["cat"])
+    agent = SimpleNamespace(token="t", agent_id="a", hub="http://hub")
+    monkeypatch.setattr(cardputer_agent, "_agent", agent)
+
+    with pytest.raises(RuntimeError, match="cut off"):
+        await cardputer_agent._say_with_hub("hello")

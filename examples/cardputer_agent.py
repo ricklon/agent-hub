@@ -4,8 +4,6 @@
 # dependencies = [
 #     "httpx",
 #     "cryptography",
-#     # No wheels for 32-bit ARM; espeak-ng does the talking there.
-#     "piper-tts>=1.8.0,<2; platform_machine == 'x86_64' or platform_machine == 'aarch64'",
 # ]
 # ///
 """A CardputerZero agent for agent-hub. It also runs on any other Linux machine.
@@ -23,14 +21,27 @@ Only tools this machine can actually run are offered to the hub:
 
 * ``device.show_message`` and ``device.status``: always
 * ``device.battery``: if the kernel reports a battery
-* ``device.say``: speaks with Piper, or with ``espeak-ng`` if Piper can't
+* ``device.say``: speaks with the hub's voice, or locally (see below)
 * ``device.take_photo``: only with ``--camera``, and if ``rpicam-still`` is
   installed or ``ffmpeg`` and ``/dev/video0`` exist
 
 The camera is opt-in because anyone who can drive the agent can take a picture.
-Piper needs a 64-bit OS and an audio player (``aplay``; on a PipeWire system,
-such as a CardputerZero, install ``pipewire-alsa`` too). Its voice (about
-60 MB) is downloaded on first start; choose another with ``--voice``.
+
+Speech, ``--speech``:
+
+* ``hub`` (the default): the hub synthesizes the sentence in the agent's
+  persona voice (``POST /agent/tts``) and the audio is piped into ``aplay`` as
+  it arrives. Nothing heavy runs here, and the agent sounds like its persona
+  does everywhere else. If the hub can't be reached, ``espeak-ng`` speaks
+  instead, when it is installed.
+* ``local``: Piper on this machine, or ``espeak-ng`` if Piper can't. Piper
+  keeps 100-150 MB resident, too much for a 352 MB CardputerZero, and needs a
+  64-bit OS: install it with the ``piper`` extra
+  (``cardputer-agent[piper]``, or ``uv run --with piper-tts``). Its voice
+  (about 60 MB) is downloaded on first start; choose another with ``--voice``.
+
+Either way the sound goes through an audio player (``aplay``). On a PipeWire
+system, such as a CardputerZero, install ``pipewire-alsa`` too.
 
 With ``--pair``, the pairing code is spoken as well as printed.
 
@@ -52,8 +63,11 @@ import sys
 import tempfile
 import time
 import wave
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 # In a checkout of the hub, agent_pair.py lives in scripts/ rather than here.
 _SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
@@ -69,6 +83,8 @@ VOICE_DIR = Path.home() / ".local/share/agent-hub/piper"
 DEFAULT_VOICE = "en_US-lessac-medium"  # the hub's own default
 
 _voice: Any = None  # the loaded PiperVoice, or None to use espeak-ng
+_speech = "hub"  # "hub" or "local", set by main()
+_agent: robot_agent.RobotAgent | None = None  # the running agent, for its hub and token
 
 
 def _read(path: Path) -> str:
@@ -181,6 +197,89 @@ def _player() -> str:
     return next((p for p in ("aplay", "paplay", "pw-play") if shutil.which(p)), "")
 
 
+def _stdin_player() -> list[str]:
+    """A command that plays a WAV stream from stdin, or [] if there is none."""
+    if shutil.which("aplay"):
+        return ["aplay", "-q", "-"]
+    if shutil.which("pw-play"):
+        return ["pw-play", "-"]
+    if shutil.which("paplay"):
+        return ["paplay"]
+    return []
+
+
+class HubSpeechError(RuntimeError):
+    """The hub could not give us audio, so another voice may try."""
+
+
+async def _say_with_hub(text: str) -> None:
+    """Have the hub synthesize ``text`` and play the WAV as it streams in.
+
+    Raises:
+        HubSpeechError: Before any sound, when the hub can't be asked or refuses.
+        RuntimeError: When the player fails, or the connection drops after sound
+            has started; the sentence is not said again.
+    """
+    agent = _agent
+    if agent is None or not agent.token:
+        raise HubSpeechError("not signed in to the hub yet")
+    player = _stdin_player()
+    if not player:
+        raise RuntimeError("no audio player (install alsa-utils for aplay)")
+    body = {"agent_id": agent.agent_id, "token": agent.token, "text": text}
+    timeout = httpx.Timeout(25.0, connect=5.0)
+    started = False
+
+    async def audio(resp: httpx.Response) -> AsyncIterator[bytes]:
+        nonlocal started
+        async for chunk in resp.aiter_bytes():
+            started = True
+            yield chunk
+
+    try:
+        async with (
+            httpx.AsyncClient(timeout=timeout) as client,
+            client.stream("POST", f"{agent.hub}/agent/tts", json=body) as resp,
+        ):
+            if resp.status_code != 200:
+                detail = (await resp.aread()).decode(errors="replace")[:200]
+                raise HubSpeechError(f"hub voice failed ({resp.status_code}): {detail}")
+            await _play_stream(player, audio(resp))
+    except httpx.HTTPError as exc:
+        if started:
+            raise RuntimeError(f"the hub's voice was cut off: {exc}") from exc
+        raise HubSpeechError(f"hub voice unreachable: {exc}") from exc
+
+
+async def _play_stream(player: list[str], chunks: AsyncIterator[bytes]) -> None:
+    """Feed audio chunks to the player's stdin as they arrive."""
+    proc = await asyncio.create_subprocess_exec(
+        *player,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    assert proc.stdin is not None
+    try:
+        try:
+            async for chunk in chunks:
+                proc.stdin.write(chunk)
+                await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the player quit early; its own message says why
+        proc.stdin.close()
+        _, err = await asyncio.wait_for(proc.communicate(), 30.0)
+    except BaseException:
+        proc.stdin.close()
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+        raise
+    if proc.returncode != 0:
+        lines = err.decode(errors="replace").strip().splitlines()
+        raise RuntimeError(f"{player[0]} failed: {lines[-1] if lines else proc.returncode}")
+
+
 def _piper_usable() -> bool:
     """Whether Piper is installed and its audio can be played."""
     return importlib.util.find_spec("piper") is not None and bool(_player())
@@ -231,9 +330,19 @@ def prepare_voice(name: str) -> None:
 
 
 async def say(args: dict[str, Any]) -> str:
-    """Speak through the speaker, with Piper if it works and espeak-ng if not."""
+    """Speak through the speaker: the hub's voice, or Piper, or espeak-ng."""
     # Short, so it finishes within the hub's 30 second limit on a tool call.
     text = _text_arg(args)[:200]
+    if _speech == "hub":
+        try:
+            await _say_with_hub(text)
+            return f"said: {text}"
+        except HubSpeechError as exc:
+            if not shutil.which("espeak-ng"):
+                raise RuntimeError(f"{exc}, and espeak-ng is not installed") from None
+            print(f"{exc}; using espeak-ng", file=sys.stderr)
+        await _run("espeak-ng", "--", text)
+        return f"said: {text}"
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "say.wav"
         if _voice is not None:
@@ -311,7 +420,7 @@ def _tool(
     }
 
 
-def available_tools(camera: bool = False) -> list[dict[str, Any]]:
+def available_tools(camera: bool = False, speech: str = "hub") -> list[dict[str, Any]]:
     """The tools this machine can run."""
     text = {"type": "string"}
     tools = [
@@ -338,7 +447,8 @@ def available_tools(camera: bool = False) -> list[dict[str, Any]]:
                 read_only=True,
             )
         )
-    if _piper_usable() or shutil.which("espeak-ng"):
+    can_speak = bool(_stdin_player()) if speech == "hub" else _piper_usable()
+    if can_speak or shutil.which("espeak-ng"):
         tools.append(
             _tool("device.say", say, "Say a short sentence out loud on this device.", text=text)
         )
@@ -359,11 +469,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--camera", action="store_true", help="offer the camera to the hub")
     parser.add_argument("--list-tools", action="store_true", help="print the tools and exit")
-    parser.add_argument("--voice", default=DEFAULT_VOICE, help="Piper voice for device.say")
+    parser.add_argument(
+        "--speech",
+        choices=("hub", "local"),
+        default="hub",
+        help="device.say: the hub's voice (default), or Piper/espeak-ng here",
+    )
+    parser.add_argument("--voice", default=DEFAULT_VOICE, help="Piper voice, with --speech local")
     args, rest = parser.parse_known_args()
+    global _speech
+    _speech = args.speech
 
     # Replaced in place: RobotAgent reads this list when it starts.
-    robot_agent.TOOLS[:] = available_tools(args.camera)
+    robot_agent.TOOLS[:] = available_tools(args.camera, args.speech)
     if args.camera and not any(t["name"] == "device.take_photo" for t in robot_agent.TOOLS):
         print("no camera found: install rpicam-apps, or ffmpeg with /dev/video0", file=sys.stderr)
     if args.list_tools:
@@ -373,10 +491,24 @@ def main() -> None:
     if "-h" in rest or "--help" in rest:
         parser.print_help()
     elif any(t["name"] == "device.say" for t in robot_agent.TOOLS):
-        prepare_voice(args.voice)
+        if args.speech == "local":
+            prepare_voice(args.voice)
         _announce_pairing_codes()
     sys.argv[1:] = rest
+    _track_agent()
     robot_agent.main()
+
+
+def _track_agent() -> None:
+    """Remember the agent robot_agent.main() builds, for its hub URL and token."""
+
+    class _Tracked(robot_agent.RobotAgent):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            global _agent
+            _agent = self
+
+    robot_agent.RobotAgent = _Tracked  # type: ignore[misc]
 
 
 if __name__ == "__main__":
