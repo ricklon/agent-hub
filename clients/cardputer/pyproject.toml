@@ -1,0 +1,31 @@
+# The Cardputer agent as an installable command, without the hub server:
+#
+#   uv tool install "git+https://github.com/ricklon/agent-hub#subdirectory=clients/cardputer"
+#
+# It packages the files where they already live, so install from git or from a
+# checkout; there is no copy of the code here.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cardputer-agent"
+version = "0.1.0"
+description = "Join a CardputerZero, or any Linux machine, to agent-hub as an agent"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# Keep in step with the header of examples/cardputer_agent.py.
+dependencies = [
+    "httpx",
+    "cryptography",
+    # No wheels for 32-bit ARM; espeak-ng does the talking there.
+    "piper-tts>=1.8.0,<2; platform_machine == 'x86_64' or platform_machine == 'aarch64'",
+]
+
+[project.scripts]
+cardputer-agent = "cardputer_agent:main"
+
+[tool.hatch.build.targets.wheel.force-include]
+"../../examples/cardputer_agent.py" = "cardputer_agent.py"
+"../../examples/robot_agent.py" = "robot_agent.py"
+"../../scripts/agent_pair.py" = "agent_pair.py"
