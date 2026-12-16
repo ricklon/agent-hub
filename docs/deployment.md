@@ -478,6 +478,7 @@ Set in `.env.do`:
 
 ```sh
 AGENT_HUB_PUBLIC_HOST=hub.example.com       # devices
+AGENT_HUB_PUBLIC_ALIAS=hub.example.org      # optional second device name
 AGENT_HUB_DASHBOARD_HOST=admin.example.com  # dashboard, via the tunnel
 CLOUDFLARE_TUNNEL_TOKEN=...                 # from the Cloudflare dashboard
 CLOUDFLARE_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com
@@ -505,6 +506,12 @@ tokens, and form values.
 adds the overlay, and opens only 80 and 443 in ufw instead of the app ports.
 Port 80 is needed for the ACME http-01 challenge; the tunnel needs no inbound
 port.
+
+`AGENT_HUB_PUBLIC_ALIAS` adds a second device hostname to the same Caddy
+routes, for a second domain or a rename. Its DNS record must point at the
+droplet and be DNS-only (grey cloud) so Caddy can issue its certificate.
+Boards that check in under the alias are still told to open their voice
+session on `AGENT_HUB_PUBLIC_HOST`, since the hub builds that URL from it.
 
 Create the tunnel under Zero Trust → Networks → Tunnels, add a public hostname
 routing your dashboard host to `http://agent-hub:8001`, and paste the token

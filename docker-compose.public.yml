@@ -55,6 +55,8 @@ services:
       - "443:443"
     environment:
       AGENT_HUB_PUBLIC_HOST: "${AGENT_HUB_PUBLIC_HOST:?Set AGENT_HUB_PUBLIC_HOST in .env.do}"
+      # A second device hostname served by the same routes (optional).
+      AGENT_HUB_PUBLIC_ALIAS: "${AGENT_HUB_PUBLIC_ALIAS:-localhost}"
       # Let's Encrypt expiry notices. ACME still works if unset, but you get
       # no warning when renewal has been failing.
       ACME_EMAIL: "${ACME_EMAIL:-}"
