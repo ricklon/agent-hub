@@ -1497,7 +1497,7 @@ named page agent when its name is reopened.">
   Device ID: {html.escape(device_id)} &nbsp;·&nbsp;
   IP: {agent.ip_address or "—"} &nbsp;·&nbsp;
   Firmware: {agent.firmware_version or "—"} &nbsp;·&nbsp;
-  Last seen: {fmt_ts(agent.last_seen, display_tz, "%H:%M:%S")}{spend_line}
+  Last seen: {fmt_ts(agent.last_seen, display_tz, "%Y-%m-%d %H:%M:%S")}{spend_line}
 </p>
 {actions_html}
 <h3>Connection</h3>
@@ -3079,7 +3079,7 @@ def _render_agent_rows_data(
             )
         if agent.label:
             device_cell += f'<span class="model">{device_id}</span>'
-        last_seen = fmt_ts(agent.last_seen, fmt="%H:%M:%S")
+        last_seen = fmt_ts(agent.last_seen, fmt="%Y-%m-%d %H:%M:%S")
         dev = session_state.get_state(agent.device_id)
 
         # Persona / model cell

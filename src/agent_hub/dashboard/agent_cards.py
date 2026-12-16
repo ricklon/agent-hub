@@ -185,7 +185,7 @@ def _agent_card(
         if state.turns
         else ""
     )
-    last_seen = html.escape(fmt_ts(agent.last_seen, fmt="%H:%M:%S"))
+    last_seen = html.escape(fmt_ts(agent.last_seen, fmt="%Y-%m-%d %H:%M:%S"))
     transport = _transport(agent, connected, len(tools))
     return f"""\
 <article class="agent-card health-{health}" aria-label="{label}, {health}">
