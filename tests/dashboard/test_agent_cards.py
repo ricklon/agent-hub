@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
+
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from agent_hub.dashboard._timefmt import fmt_ts
 from agent_hub.dashboard.app import make_router
 from agent_hub.registry.models import AgentKind
 from agent_hub.registry.store import RegistryStore
@@ -123,3 +127,14 @@ async def test_every_agent_kind_appears_in_the_same_fleet(store: RegistryStore) 
     assert "+ New browser agent" in response.text
     assert response.text.index('id="agent-cards"') < response.text.index("+ New browser agent")
     assert response.text.index("Your agent workspace") < response.text.index('id="agent-cards"')
+
+
+async def test_a_card_says_which_day_the_agent_was_last_seen(store: RegistryStore) -> None:
+    await store.get_or_create_agent("page-old", kind=AgentKind.PAGE, label="Old robot")
+    token = await store.issue_websocket_token("page-old")
+    assert await store.record_authenticated_heartbeat("page-old", token, None, "idle", [])
+    async with await _client(store) as client:
+        page = await client.get("/dashboard/")
+
+    today = fmt_ts(datetime.now(UTC), fmt="%Y-%m-%d")  # the page shows the server's zone
+    assert re.search(rf"Last seen</dt><dd>{today} \d\d:\d\d:\d\d</dd>", page.text)
