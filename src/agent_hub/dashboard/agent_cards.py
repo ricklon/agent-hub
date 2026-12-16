@@ -15,37 +15,37 @@ AGENT_CARD_CSS = """\
 .fleet-toolbar{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;
   flex-wrap:wrap;margin:.5rem 0 .9rem}.agent-owner-group{margin:0 0 1.5rem}
 .agent-owner-heading{display:flex;align-items:baseline;gap:.55rem;margin-bottom:.55rem}
-.agent-owner-heading h3{margin:0;color:#e2e8f0}
-.agent-owner-heading span{color:#94a3b8;font-size:.75rem}
+.agent-owner-heading h3{margin:0;color:var(--cr-ink)}
+.agent-owner-heading span{color:var(--cr-mute);font-size:.75rem}
 .agent-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:.85rem}
-.agent-card{position:relative;background:#0f172a;border:1px solid #334155;border-left-width:4px;
-  border-radius:8px;padding:1rem;min-width:0}.agent-card.health-healthy{border-left-color:#3fb950}
-.agent-card.health-degraded{border-left-color:#d29922}.agent-card.health-offline{border-left-color:#94a3b8}
+.agent-card{position:relative;background:var(--cr-panel);border:1px solid var(--cr-line);border-left-width:4px;
+  border-radius:8px;padding:1rem;min-width:0}.agent-card.health-healthy{border-left-color:var(--cr-go)}
+.agent-card.health-degraded{border-left-color:var(--cr-key)}.agent-card.health-offline{border-left-color:var(--cr-line)}
 .agent-card-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.7rem;
   align-items:center}
 .agent-kind-icon{display:grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:50%;
-  color:#79c0ff;background:#020617;border:1px solid #334155}.agent-kind-icon svg{width:1.25rem;
+  color:var(--cr-accent);background:var(--cr-deep);border:1px solid var(--cr-line)}.agent-kind-icon svg{width:1.25rem;
   height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;
   stroke-linejoin:round}.agent-card-title h4{margin:0;font-size:1rem;overflow-wrap:anywhere}
-.agent-card-title a{color:#38bdf8;text-decoration:none}
+.agent-card-title a{color:var(--cr-accent);text-decoration:none}
 .agent-card-title a:hover{text-decoration:underline}
-.agent-device-id,.agent-model{display:block;color:#94a3b8;font-size:.72rem;margin-top:.15rem;
+.agent-device-id,.agent-model{display:block;color:var(--cr-mute);font-size:.72rem;margin-top:.15rem;
   overflow-wrap:anywhere}.agent-health-dot{width:.65rem;height:.65rem;border-radius:50%;
-  background:#94a3b8;box-shadow:0 0 0 3px #1e293b}
-.health-healthy .agent-health-dot{background:#3fb950}
-.health-degraded .agent-health-dot{background:#d29922}
+  background:var(--cr-line);box-shadow:0 0 0 3px var(--cr-soft)}
+.health-healthy .agent-health-dot{background:var(--cr-go)}
+.health-degraded .agent-health-dot{background:var(--cr-key)}
 .agent-state-row{display:flex;align-items:center;
   gap:.5rem;flex-wrap:wrap;margin:.85rem 0 .25rem;font-size:.78rem}.agent-transport,.agent-muted{
-  color:#94a3b8;font-size:.75rem}.agent-card-fault{color:#d29922;font-size:.75rem;margin-top:.35rem}
+  color:var(--cr-mute);font-size:.75rem}.agent-card-fault{color:var(--cr-accent);font-size:.75rem;margin-top:.35rem}
 .agent-card-meta{margin:.85rem 0;display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
-.agent-card-meta div{min-width:0}.agent-card-meta dt{color:#94a3b8;font-size:.68rem;
+.agent-card-meta div{min-width:0}.agent-card-meta dt{color:var(--cr-mute);font-size:.68rem;
   text-transform:uppercase;letter-spacing:.05em}
 .agent-card-meta dd{margin:.18rem 0 0;overflow-wrap:anywhere}
-.agent-capabilities{min-height:1.55rem}.agent-more-tools{color:#94a3b8;font-size:.7rem;margin-left:.25rem}
+.agent-capabilities{min-height:1.55rem}.agent-more-tools{color:var(--cr-mute);font-size:.7rem;margin-left:.25rem}
 .agent-card-actions{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.85rem;padding-top:.8rem;
-  border-top:1px solid #334155}
+  border-top:1px solid var(--cr-line)}
 .agent-card-actions .action-link{padding:.32rem .58rem;font-size:.78rem}
-.agent-card-empty{padding:1.5rem;text-align:center;color:#94a3b8;border:1px dashed #334155;
+.agent-card-empty{padding:1.5rem;text-align:center;color:var(--cr-mute);border:1px dashed var(--cr-line);
   border-radius:6px}@media (max-width:760px){
   .fleet-toolbar{align-items:stretch;flex-direction:column}
   .agent-card-grid{grid-template-columns:1fr}}

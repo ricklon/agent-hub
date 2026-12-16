@@ -104,6 +104,14 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 # The page-agent browser page is a big inline HTML/CSS/JS string; wrapping
 # every line would harm readability for no semantic gain.
 "src/agent_hub/server/_page_html.py" = ["E501"]
+# The dashboard's pages are inline HTML and CSS written with the brand's
+# `var(--cr-...)` tokens, which are longer than the hex colours they replaced.
+"src/agent_hub/dashboard/agent_cards.py" = ["E501"]
+"src/agent_hub/dashboard/app.py" = ["E501"]
+"src/agent_hub/dashboard/conversation_ui.py" = ["E501"]
+"src/agent_hub/dashboard/conversations_view.py" = ["E501"]
+"src/agent_hub/dashboard/pairing.py" = ["E501"]
+"src/agent_hub/dashboard/styles.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

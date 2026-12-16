@@ -34,9 +34,9 @@ PAIRING_CSS = """
 .pair-form{display:flex;gap:.5rem;align-items:center;margin:1rem 0}
 .pair-form input{font-size:1.6rem;letter-spacing:.3em;width:9ch;text-align:center}
 .pair-msg{padding:.5rem .75rem;border-radius:6px;margin:.5rem 0}
-.pair-ok{background:#12351f;color:#7ee2a8}.pair-err{background:#3a1d1d;color:#f3a6a6}
+.pair-ok{background:var(--cr-deep);color:var(--cr-ok)}.pair-err{background:var(--cr-deep);color:var(--cr-ink);font-weight:700}
 .pair-table{border-collapse:collapse;width:100%;font-size:.85rem}
-.pair-table td,.pair-table th{padding:.35rem .5rem;border-bottom:1px solid #30363d;text-align:left}
+.pair-table td,.pair-table th{padding:.35rem .5rem;border-bottom:1px solid var(--cr-line);text-align:left}
 .pair-table code{font-size:.75rem}
 """
 

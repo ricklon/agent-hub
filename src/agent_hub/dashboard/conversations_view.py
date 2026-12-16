@@ -17,7 +17,11 @@ from agent_hub.registry.models import Conversation, ConversationKind
 
 _IMAGE_RE = re.compile(r"\[image:([^\]]+)\]")
 _VOLATILE_RE = re.compile(r"\n?\[volatile-tools:[^\]]+\]")
-_ROLE_COLOURS = {"user": "#79c0ff", "assistant": "#3fb950", "transcript": "#c9d1d9"}
+_ROLE_COLOURS = {
+    "user": "var(--cr-accent)",
+    "assistant": "var(--cr-ok)",
+    "transcript": "var(--cr-mute)",
+}
 
 
 def render_message(raw: str) -> str:
@@ -90,7 +94,7 @@ def render_list(
             f"""\
 <li style="padding:.35rem 0">
   <a href="/dashboard/agents/{quoted}/conversations/{public_id}"
-     style="color:#58a6ff">{html.escape(title_of(conversation))}</a> {state}
+     style="color:var(--cr-accent)">{html.escape(title_of(conversation))}</a> {state}
   <div class="doc-muted" style="font-size:.8rem">
     {fmt_ts(conversation.started_at, tz, "%b %-d, %-I:%M %p")} ·
     {duration(conversation)} · {conversation.turn_count} turns{persona}</div>
@@ -130,15 +134,15 @@ def render_conversation(
         if day != current_day:
             current_day = day
             rows.append(
-                f'<tr><th colspan="3" style="text-align:left;background:#161b22;color:#58a6ff">'
+                f'<tr><th colspan="3" style="text-align:left;background:var(--cr-panel);color:var(--cr-accent)">'
                 f"{html.escape(day)}</th></tr>"
             )
         role = message.get("role", "")
         rows.append(
             "<tr>"
-            f'<td style="color:#8b949e;white-space:nowrap;font-size:.75rem;vertical-align:top">'
+            f'<td style="color:var(--cr-mute);white-space:nowrap;font-size:.75rem;vertical-align:top">'
             f"{fmt_ts(stamp, tz, '%-I:%M:%S %p')}</td>"
-            f'<td style="color:{_ROLE_COLOURS.get(role, "#8b949e")};white-space:nowrap;'
+            f'<td style="color:{_ROLE_COLOURS.get(role, "var(--cr-mute)")};white-space:nowrap;'
             f'vertical-align:top">{html.escape(role)}</td>'
             f'<td style="white-space:pre-wrap;max-width:52rem">'
             f"{render_message(message.get('content') or '')}</td>"
@@ -155,7 +159,7 @@ def render_conversation(
         else '<p class="doc-muted">No summary yet.</p>'
     )
     return f"""\
-<p><a href="/dashboard/agents/{quoted}" style="color:#58a6ff">← {html.escape(agent_label)}</a></p>
+<p><a href="/dashboard/agents/{quoted}" style="color:var(--cr-accent)">← {html.escape(agent_label)}</a></p>
 <h2>{html.escape(title_of(conversation))}</h2>
 <p class="doc-muted">
   {fmt_ts(conversation.started_at, tz, "%b %-d, %-I:%M %p")} → {ended} ·
@@ -181,7 +185,7 @@ def render_conversation(
   <form hx-post="/dashboard/agents/{quoted}/conversations/{public_id}/delete"
         hx-confirm="Delete this conversation, its messages and its summary?"
         style="display:inline">
-    <button type="submit" style="background:#b62324">Delete</button>
+    <button type="submit" style="background:var(--cr-red)">Delete</button>
   </form>
 </div>
 {summary}
@@ -201,7 +205,7 @@ def render_context(note: str, messages: list[dict[str, str]], device_id: str) ->
     )
     turns = (
         "".join(
-            f'<li><span style="color:{_ROLE_COLOURS.get(m["role"], "#8b949e")}">'
+            f'<li><span style="color:{_ROLE_COLOURS.get(m["role"], "var(--cr-mute)")}">'
             f"{m['role']}</span>: {html.escape((m.get('content') or '')[:160])}</li>"
             for m in messages
         )

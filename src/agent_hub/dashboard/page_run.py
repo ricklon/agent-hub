@@ -20,12 +20,12 @@ from agent_hub.registry.models import Persona
 PAGE_RUN_CSS = """
 #conversation-panel.page-run{display:flex;flex-direction:column;width:min(560px,100vw)}
 #conversation-panel.page-run iframe{flex:1;min-height:0;width:100%;box-sizing:border-box;
-  border:1px solid #334155;
+  border:1px solid var(--cr-line);
   border-radius:6px;background:#0d1117}
-.page-run-note{color:#94a3b8;font-size:.78rem;margin:.3rem 0 .6rem}
-.new-agent-card{border-left-color:#38bdf8;border-style:dashed}
+.page-run-note{color:var(--cr-mute);font-size:.78rem;margin:.3rem 0 .6rem}
+.new-agent-card{border-left-color:var(--cr-blue);border-style:dashed}
 .new-agent-card h4{margin:0 0 .5rem}.new-agent-card label{display:block;font-size:.75rem;
-  color:#94a3b8;margin:.5rem 0 .2rem}.new-agent-card input,.new-agent-card select{width:100%;
+  color:var(--cr-mute);margin:.5rem 0 .2rem}.new-agent-card input,.new-agent-card select{width:100%;
   box-sizing:border-box}
 @media(min-width:1000px){body:has(#conversation-panel.page-run){padding-right:590px}}
 """

@@ -63,6 +63,13 @@ from agent_hub.server import mcp_bridge, session_state, tool_policy
 from agent_hub.server.agent_turn import TurnError, call_one_tool, run_turn
 from agent_hub.server.history import history_for_llm
 
+_BRAND_DIR = (Path(__file__).parent / "brand").resolve()
+_BRAND_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".txt": "text/plain; charset=utf-8",
+}
 _OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 # Conversations per page on an agent's page.
 _PAGE_SIZE = 20
@@ -73,7 +80,9 @@ _PAGE = """\
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agent-hub</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/dashboard/brand/cr.css">
 <style>{css}</style>
+<script src="/dashboard/brand/theme.js"></script>
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 <script>
 // htmx drops 4xx responses by default, so every refusal the dashboard explains
@@ -94,17 +103,24 @@ document.addEventListener("htmx:beforeSwap", (event) => {{
   Working…
 </div>
 <div id="global-feedback" role="alert" aria-live="assertive"></div>
-<header><h1>Agent Hub</h1>{operator}</header>
-<nav>
-  <a href="/dashboard/">Agents</a>
-  <a href="/dashboard/health">Health</a>
-  <a href="/dashboard/personas">Personas</a>
-  <a href="/dashboard/models">Models</a>{free_badge}
-  <a href="/dashboard/add-device">Add device</a>
-  {admin_nav}
-  <a href="/dashboard/docs">Docs</a>
-</nav>
+<div class="cr-top"><div class="cr-wrap">
+  <a class="cr-logo" href="/dashboard/"><i></i><span>Agent Hub</span></a>
+  <nav>
+    <a href="/dashboard/">Agents</a>
+    <a href="/dashboard/health">Health</a>
+    <a href="/dashboard/personas">Personas</a>
+    <a href="/dashboard/models">Models</a>{free_badge}
+    <a href="/dashboard/add-device">Add device</a>
+    {admin_nav}
+    <a href="/dashboard/docs">Docs</a>
+  </nav>
+  {operator}
+  <button class="cr-mode" id="cr-mode" type="button">Night</button>
+</div></div>
+<div class="cr-stripe"></div>
+<main class="cr-main">
 {body}
+</main>
 <div id="conversation-host"></div>
 <script>
 {conversation_script}
@@ -237,6 +253,22 @@ def make_router(
 
     _full_css = DASHBOARD_CSS + AGENT_CARD_CSS + CONVERSATION_CSS + PAGE_RUN_CSS
 
+    @router.get("/dashboard/brand/{name:path}")
+    async def brand_file(name: str) -> Response:
+        """Serve the Coachable Robots brand kit (stylesheet, theme switch, fonts).
+
+        Copied into the package rather than linked, so the dashboard looks right
+        at a workshop with no internet.
+        """
+        path = (_BRAND_DIR / name).resolve()
+        if not path.is_file() or not path.is_relative_to(_BRAND_DIR):
+            raise HTTPException(status_code=404)
+        return Response(
+            path.read_bytes(),
+            media_type=_BRAND_TYPES.get(path.suffix, "application/octet-stream"),
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     def _render_page(request: Request, body: str) -> str:
         identity = getattr(request.state, "operator_identity", None)
         role = str(getattr(request.state, "operator_role", OperatorRole.ADMIN.value))
@@ -335,7 +367,7 @@ def make_router(
   </div>
   <form hx-post="/dashboard/agents/prune" hx-target="#cleanup-panel" hx-swap="outerHTML"
         hx-confirm="Remove {len(stale)} stale agent(s) and their history?">
-    <button type="submit" style="background:#b62324">Remove {len(stale)} stale</button>
+    <button type="submit" style="background:var(--cr-red)">Remove {len(stale)} stale</button>
   </form></div>
   <ul style="margin:0.5rem 0 0 1.2rem">{rows}{more}</ul>
 </section>"""
@@ -360,7 +392,7 @@ def make_router(
         if identity is None:
             return HTMLResponse(
                 _claim_panel(None, None, None)
-                + '<p class="msg" style="color:#d29922">This hub has no verified sign-in, '
+                + '<p class="msg" style="color:var(--cr-accent)">This hub has no verified sign-in, '
                 "so there is nobody to claim as. Set the owner label instead.</p>",
                 status_code=400,
             )
@@ -379,7 +411,7 @@ def make_router(
             # conversations and photos. An admin can release it first.
             return HTMLResponse(
                 _claim_panel(agent, identity, role)
-                + '<p class="msg" style="color:#d29922">That agent belongs to someone '
+                + '<p class="msg" style="color:var(--cr-accent)">That agent belongs to someone '
                 "else. An admin can release it.</p>",
                 status_code=403,
             )
@@ -401,7 +433,7 @@ def make_router(
         if agent.owner_subject and not mine and role != OperatorRole.ADMIN.value:
             return HTMLResponse(
                 _claim_panel(agent, identity, role)
-                + '<p class="msg" style="color:#d29922">That claim belongs to someone '
+                + '<p class="msg" style="color:var(--cr-accent)">That claim belongs to someone '
                 "else. An admin can release it.</p>",
                 status_code=403,
             )
@@ -417,7 +449,7 @@ def make_router(
             return HTMLResponse("<p>Agent not found.</p>", status_code=404)
         if is_named_page_agent(agent):
             return HTMLResponse(
-                '<span class="msg" style="color:#d29922">A named page agent always belongs '
+                '<span class="msg" style="color:var(--cr-accent)">A named page agent always belongs '
                 "to the person who named it.</span>",
                 status_code=409,
             )
@@ -443,13 +475,13 @@ def make_router(
             args = _json.loads(raw)
         except ValueError as exc:
             return HTMLResponse(
-                f'<div class="tool-result" style="color:#f85149">arguments must be JSON: '
+                f'<div class="tool-result" style="color:var(--cr-ink);font-weight:700">arguments must be JSON: '
                 f"{html.escape(str(exc))}</div>",
                 status_code=400,
             )
         if not isinstance(args, dict):
             return HTMLResponse(
-                '<div class="tool-result" style="color:#f85149">arguments must be a JSON '
+                '<div class="tool-result" style="color:var(--cr-ink);font-weight:700">arguments must be a JSON '
                 'object, e.g. {"speed": 5}</div>',
                 status_code=400,
             )
@@ -457,7 +489,7 @@ def make_router(
             result = await call_one_tool(device_id, tool, args)
         except TurnError as exc:
             return HTMLResponse(
-                f'<div class="tool-result" style="color:#f85149">{html.escape(str(exc))}</div>',
+                f'<div class="tool-result" style="color:var(--cr-ink);font-weight:700">{html.escape(str(exc))}</div>',
                 status_code=400,
             )
         if result.startswith("data:image"):
@@ -501,11 +533,11 @@ def make_router(
             result = await run_turn(store, config, device_id, message)
         except TurnError as exc:
             return HTMLResponse(
-                f'<div class="tool-result" style="color:#f85149">{html.escape(str(exc))}</div>',
+                f'<div class="tool-result" style="color:var(--cr-ink);font-weight:700">{html.escape(str(exc))}</div>',
                 status_code=400,
             )
         tools_line = (
-            f'<div style="color:#8b949e;font-size:0.8rem">tools called: '
+            f'<div style="color:var(--cr-mute);font-size:0.8rem">tools called: '
             f"{html.escape(', '.join(result.tools_called))}</div>"
             if result.tools_called
             else ""
@@ -674,7 +706,7 @@ what each verified identity may do. New identities start as viewers.</p>
         )
         if not ok:
             return HTMLResponse(
-                '<p style="color:#f85149">Not changed. The final enabled admin '
+                '<p style="color:var(--cr-ink);font-weight:700">Not changed. The final enabled admin '
                 "cannot be disabled or demoted.</p>",
                 status_code=409,
             )
@@ -739,12 +771,12 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             turns = await store.load_history(device_id, limit=60)
             caption = f"{len(turns)} messages"
         if not turns:
-            return HTMLResponse('<p style="color:#6e7681">No history yet.</p>')
+            return HTMLResponse('<p style="color:var(--cr-mute)">No history yet.</p>')
         rows = "".join(
             f"<tr>"
-            f'<td style="color:#8b949e;white-space:nowrap;font-size:0.75rem">'
+            f'<td style="color:var(--cr-mute);white-space:nowrap;font-size:0.75rem">'
             f"{fmt_ts(t.get('created_at'), display_tz, '%Y-%m-%d %H:%M:%S')}</td>"
-            f'<td style="color:{"#79c0ff" if t["role"] == "user" else "#3fb950"};'
+            f'<td style="color:{"var(--cr-accent)" if t["role"] == "user" else "var(--cr-ok)"};'
             f'white-space:nowrap">{t["role"]}</td>'
             f'<td style="white-space:pre-wrap;max-width:600px">'
             f"{_render_content(t['content'])}</td></tr>"
@@ -754,7 +786,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             f'<table style="width:100%"><thead><tr>'
             f"<th>time</th><th>role</th><th>content</th></tr></thead>"
             f"<tbody>{rows}</tbody></table>"
-            f'<p style="color:#8b949e;font-size:0.8rem">{caption}</p>'
+            f'<p style="color:var(--cr-mute);font-size:0.8rem">{caption}</p>'
         )
 
     async def _conversation_list(device_id: str, before: int | None = None) -> str:
@@ -908,7 +940,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
         note = (
             '<p class="msg">✓ Named.</p>'
             if result.status == "model"
-            else f'<p class="msg" style="color:#d29922">Could not name it: '
+            else f'<p class="msg" style="color:var(--cr-accent)">Could not name it: '
             f"{html.escape(result.error or result.status)}</p>"
         )
         return await _conversation_actions(device_id, public_id, note)
@@ -984,15 +1016,15 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             device_id, agent.reported_activity if agent else None
         )
         phase_styles = {
-            "idle": ("color:#6e7681", "Idle"),
-            "listening": ("color:#d29922", "Listening"),
-            "thinking": ("color:#58a6ff", "Thinking"),
-            "speaking": ("color:#3fb950", "Speaking"),
-            "paused": ("color:#d29922", "Paused"),
+            "idle": ("color:var(--cr-mute)", "Idle"),
+            "listening": ("color:var(--cr-accent)", "Listening"),
+            "thinking": ("color:var(--cr-accent)", "Thinking"),
+            "speaking": ("color:var(--cr-ok)", "Speaking"),
+            "paused": ("color:var(--cr-accent)", "Paused"),
         }
         style, label = phase_styles[activity]
         snippet = (
-            f' <span style="color:#8b949e;font-size:0.8rem">{text[:80]}</span>'
+            f' <span style="color:var(--cr-mute);font-size:0.8rem">{text[:80]}</span>'
             if text and activity not in ("idle", "speaking")
             else ""
         )
@@ -1024,42 +1056,46 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
         transport_label = "Bridge" if bridged else "Voice transport"
         if bridged:
             if bridge is not None and bridge.connected:
-                ws_html = '<span style="color:#3fb950">● connected</span>'
+                ws_html = '<span style="color:var(--cr-ok)">● connected</span>'
             elif bridge is not None:
-                ws_html = '<span style="color:#d29922">○ registered, stream closed</span>'
+                ws_html = '<span style="color:var(--cr-accent)">○ registered, stream closed</span>'
             else:
-                ws_html = '<span style="color:#6e7681">○ not connected</span>'
+                ws_html = '<span style="color:var(--cr-mute)">○ not connected</span>'
         elif ws_connected:
-            ws_html = '<span style="color:#3fb950">● connected</span>'
+            ws_html = '<span style="color:var(--cr-ok)">● connected</span>'
         else:
-            ws_html = '<span style="color:#6e7681">○ closed (wake-word standby)</span>'
+            ws_html = '<span style="color:var(--cr-mute)">○ closed (wake-word standby)</span>'
 
         if bridged:
             tools = sorted(bridge.tools) if bridge else []
             mcp_html = (
-                f'<span style="color:#3fb950">● {len(tools)} tools</span> '
-                f'<span style="color:#8b949e;font-size:0.8rem">— {", ".join(tools)}</span>'
+                f'<span style="color:var(--cr-ok)">● {len(tools)} tools</span> '
+                f'<span style="color:var(--cr-mute);font-size:0.8rem">— {", ".join(tools)}</span>'
                 if tools
-                else '<span style="color:#6e7681">○ no tools declared</span>'
+                else '<span style="color:var(--cr-mute)">○ no tools declared</span>'
             )
         elif mcp_client and mcp_client.ready:
             tool_names = ", ".join(mcp_client.tools.keys())
             mcp_html = (
-                f'<span style="color:#3fb950">● ready</span> '
-                f'<span style="color:#8b949e;font-size:0.8rem">'
+                f'<span style="color:var(--cr-ok)">● ready</span> '
+                f'<span style="color:var(--cr-mute);font-size:0.8rem">'
                 f"— {len(mcp_client.tools)} tools: {tool_names}</span>"
             )
         elif mcp_client and not mcp_client.ready:
-            mcp_html = '<span style="color:#d29922">⚠ handshake pending</span>'
+            mcp_html = '<span style="color:var(--cr-accent)">⚠ handshake pending</span>'
         elif ws_connected:
-            mcp_html = '<span style="color:#6e7681">— not supported</span>'
+            mcp_html = '<span style="color:var(--cr-mute)">— not supported</span>'
         else:
-            mcp_html = '<span style="color:#6e7681">○ —</span>'
+            mcp_html = '<span style="color:var(--cr-mute)">○ —</span>'
 
-        health_color = {"healthy": "#3fb950", "degraded": "#d29922", "offline": "#6e7681"}[health]
+        health_color = {
+            "healthy": "var(--cr-ok)",
+            "degraded": "var(--cr-accent)",
+            "offline": "var(--cr-mute)",
+        }[health]
         llm_error = session_state.get_llm_error(device_id)
         llm_error_row = (
-            '<tr><th>Model</th><td><span style="color:#f85149">✗ last turn got no reply</span> '
+            '<tr><th>Model</th><td><span style="color:var(--cr-ink);font-weight:700">✗ last turn got no reply</span> '
             f"<code>{html.escape(str(llm_error['model']))}</code>: "
             f"{html.escape(str(llm_error['error']))} "
             f'<span class="doc-muted">({_ago(llm_error["at"])})</span></td></tr>'
@@ -1068,7 +1104,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
         )
         model_notice = session_state.get_state(device_id).model_notice
         model_notice_row = (
-            f'<tr><th>Model</th><td><span style="color:#d29922">⚠ {html.escape(model_notice)}'
+            f'<tr><th>Model</th><td><span style="color:var(--cr-accent)">⚠ {html.escape(model_notice)}'
             "</span></td></tr>"
             if model_notice
             else ""
@@ -1164,7 +1200,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
         ok = await store.assign_persona(device_id, persona_name)
         if not ok:
             return HTMLResponse(
-                '<p style="color:#f85149">Assignment failed — persona or device not found.</p>'
+                '<p style="color:var(--cr-ink);font-weight:700">Assignment failed — persona or device not found.</p>'
             )
         return HTMLResponse(
             f'<p class="msg">✓ Assigned <strong>{persona_name}</strong>. '
@@ -1208,7 +1244,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             provider_detail = f"{persona.llm_provider}"
             if base_url:
                 provider_detail += (
-                    f' <span style="color:#8b949e;font-size:0.75rem">({base_url})</span>'
+                    f' <span style="color:var(--cr-mute);font-size:0.75rem">({base_url})</span>'
                 )
             persona_html = f"""\
 <h3>Persona</h3>
@@ -1216,7 +1252,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
 <table style="width:auto;margin-top:0.75rem">
   <tr><th>name</th><td>{persona.name} &nbsp;
     <a href="/dashboard/personas/{persona.name}"
-       style="color:#58a6ff;font-size:0.8rem">edit →</a></td></tr>
+       style="color:var(--cr-accent);font-size:0.8rem">edit →</a></td></tr>
   <tr><th>model</th><td>{model_str}</td></tr>
   <tr><th>LLM provider</th><td>{provider_detail}</td></tr>
   <tr><th>TTS provider</th><td>{
@@ -1240,7 +1276,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
                 f'<span class="badge badge-tool">{html.escape(t)}</span>'
                 for t in (dev.mcp_tools or agent.reported_mcp_tools_list)
             )
-            or '<span style="color:#6e7681">none discovered yet</span>'
+            or '<span style="color:var(--cr-mute)">none discovered yet</span>'
         )
         skill_badges = "".join(
             f'<span class="badge badge-skill">{d["function"]["name"]}</span>'
@@ -1260,9 +1296,9 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
       <td><strong>{L.total_ms} ms</strong></td>
       <td><strong>{A.total_ms} ms</strong></td></tr>
 </table>
-<p style="color:#8b949e;font-size:0.8rem">{dev.turns} turns recorded this session</p>"""
+<p style="color:var(--cr-mute);font-size:0.8rem">{dev.turns} turns recorded this session</p>"""
         else:
-            lat_html = '<p style="color:#6e7681">No turns recorded this session.</p>'
+            lat_html = '<p style="color:var(--cr-mute)">No turns recorded this session.</p>'
 
         # Camera capture button (only for devices with the camera tool)
         dev_tools = session_state.get_state(device_id).mcp_tools
@@ -1272,7 +1308,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             camera_btn = f"""\
 <form hx-post="/dashboard/agents/{device_id}/capture"
       hx-target="#capture-result" hx-swap="innerHTML" style="display:inline">
-  <button type="submit" style="background:#1a4a6e">📷 Capture photo</button>
+  <button type="submit" style="background:var(--cr-blue)">📷 Capture photo</button>
 </form>
 <div id="capture-result" role="status" aria-live="polite"
      style="margin-top:0.75rem"></div>"""
@@ -1288,7 +1324,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
             if is_transcriber or agent.kind != AgentKind.XIAOZHI.value
             else f"""\
 <h3>Inject utterance</h3>
-<p style="color:#8b949e;font-size:0.85rem">
+<p style="color:var(--cr-mute);font-size:0.85rem">
   Simulate speech — runs the full LLM pipeline and speaks the reply on the device.
 </p>
 <form hx-post="/dashboard/agents/{device_id}/inject"
@@ -1296,7 +1332,7 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
       style="display:flex;gap:0.5rem;align-items:center">
   <input type="text" name="text" value="tell me what you see"
          aria-label="Utterance to inject" style="width:360px">
-  <button type="submit" style="background:#1a4a6e">▶ Inject</button>
+  <button type="submit" style="background:var(--cr-blue)">▶ Inject</button>
 </form>
 <div id="inject-result" role="status" aria-live="polite"
      style="margin-top:0.5rem"></div>
@@ -1324,13 +1360,13 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
       hx-target="#reboot-result" hx-swap="innerHTML"
       hx-confirm="Reboot this device now? Its active session will disconnect."
       style="display:inline">
-  <button type="submit" style="background:#6e3a1e">↺ Reboot device</button>
+  <button type="submit" style="background:var(--cr-deep)">↺ Reboot device</button>
 </form>"""
         )
         pin_form = _pin_form(device_id, agent.pinned)
         owner_form = (
             "<h3>Owner</h3>"
-            '<p style="color:#8b949e;font-size:0.85rem">Whose agent this is. Used to filter '
+            '<p style="color:var(--cr-mute);font-size:0.85rem">Whose agent this is. Used to filter '
             "the fleet list on a busy build night; it does not restrict who can drive it.</p>"
             + _claim_panel(
                 agent,
@@ -1357,31 +1393,31 @@ identity and action metadata only—not prompts, transcripts, tokens, or form va
                 forms.append(f"""\
 <details class="tool-console">
   <summary>{html.escape(tname)}</summary>
-  <p style="color:#8b949e;font-size:0.8rem;margin:.2rem 0">{desc}</p>
+  <p style="color:var(--cr-mute);font-size:0.8rem;margin:.2rem 0">{desc}</p>
   <form hx-post="/dashboard/agents/{device_id}/call_tool"
         hx-target="#result-{html.escape(tname).replace(".", "-")}" hx-swap="innerHTML">
     <input type="hidden" name="tool" value="{html.escape(tname)}">
-    <label style="font-size:0.8rem;color:#8b949e">arguments (JSON)</label>
+    <label style="font-size:0.8rem;color:var(--cr-mute)">arguments (JSON)</label>
     <input type="text" name="arguments" value='{example}' aria-label="Tool arguments JSON">
-    <button type="submit" style="background:#1a4a6e">▶ Call</button>
+    <button type="submit" style="background:var(--cr-blue)">▶ Call</button>
   </form>
   <div id="result-{html.escape(tname).replace(".", "-")}" role="status" aria-live="polite"></div>
 </details>""")
             console_html = (
                 "<h3>Tool console</h3>"
-                '<p style="color:#8b949e;font-size:0.85rem">Call one tool directly, with no '
+                '<p style="color:var(--cr-mute);font-size:0.85rem">Call one tool directly, with no '
                 "model deciding for you. Arguments are JSON.</p>" + "".join(forms)
             )
         if bridged is not None and bridged.connected:
             console_html += f"""\
 <h3>Ask this agent</h3>
-<p style="color:#8b949e;font-size:0.85rem">Runs a full turn with its persona and tools —
+<p style="color:var(--cr-mute);font-size:0.85rem">Runs a full turn with its persona and tools —
 the same loop the page agent and voice sessions use. Costs one model call.</p>
 <form hx-post="/dashboard/agents/{device_id}/ask"
       hx-target="#ask-result" hx-swap="innerHTML">
   <input type="text" name="text" placeholder="what can you do?" aria-label="Message"
          style="width:400px">
-  <button type="submit" style="background:#1a4a6e">▶ Ask</button>
+  <button type="submit" style="background:var(--cr-blue)">▶ Ask</button>
 </form>
 <div id="ask-result" role="status" aria-live="polite" style="margin-top:0.5rem"></div>"""
 
@@ -1392,8 +1428,8 @@ the same loop the page agent and voice sessions use. Costs one model call.</p>
 <form hx-post="/dashboard/agents/{device_id}/remove" style="display:inline"
       hx-confirm="Remove this agent? A device re-registers on its next check-in, and a
 named page agent when its name is reopened.">
-  <button type="submit" style="background:#b62324">✕ Remove agent</button>
-  <label style="font-size:0.8rem;color:#8b949e"><input type="checkbox" name="keep_history"
+  <button type="submit" style="background:var(--cr-red)">✕ Remove agent</button>
+  <label style="font-size:0.8rem;color:var(--cr-mute)"><input type="checkbox" name="keep_history"
     value="1"{keep_checked}> keep conversation history</label>
 </form>"""
         # Open the agent from here: the conversation panel, and for a stopped
@@ -1445,7 +1481,7 @@ named page agent when its name is reopened.">
       hx-target="#conversation-list" hx-swap="outerHTML"
       hx-confirm="{clear_confirm}"
       style="margin-top:0.5rem">
-  <button type="submit" style="background:#b62324">Delete all {noun}s</button>
+  <button type="submit" style="background:var(--cr-red)">Delete all {noun}s</button>
 </form>"""
 
         spend_rows = await store.llm_spend_by_device()
@@ -1454,10 +1490,10 @@ named page agent when its name is reopened.">
             f"&nbsp;·&nbsp; Spend: ${sp['cost_usd']:.4f} over {sp['calls']} calls" if sp else ""
         )
         body = f"""\
-<p><a href="/dashboard/" style="color:#58a6ff">← agents</a></p>
+<p><a href="/dashboard/" style="color:var(--cr-accent)">← agents</a></p>
 <h2>{html.escape(agent.label or device_id)}
   <span class="badge badge-kind">{html.escape(agent.kind)}</span></h2>
-<p style="color:#8b949e;margin-top:-0.5rem">
+<p style="color:var(--cr-mute);margin-top:-0.5rem">
   Device ID: {html.escape(device_id)} &nbsp;·&nbsp;
   IP: {agent.ip_address or "—"} &nbsp;·&nbsp;
   Firmware: {agent.firmware_version or "—"} &nbsp;·&nbsp;
@@ -1499,7 +1535,7 @@ named page agent when its name is reopened.">
                 values[name] = min(high, max(low, int(raw)))
             except ValueError:
                 return HTMLResponse(
-                    f'<p class="msg" style="color:#f85149">{html.escape(name)}: '
+                    f'<p class="msg" style="color:var(--cr-ink);font-weight:700">{html.escape(name)}: '
                     f"{html.escape(raw)!s} is not a whole number.</p>",
                     status_code=400,
                 )
@@ -1533,7 +1569,7 @@ named page agent when its name is reopened.">
         ports = sorted(glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*"))
         if not ports:
             return HTMLResponse(
-                '<p style="color:#f85149">No serial port found and device not connected.</p>'
+                '<p style="color:var(--cr-ink);font-weight:700">No serial port found and device not connected.</p>'
             )
         try:
             import serial as _serial
@@ -1547,18 +1583,20 @@ named page agent when its name is reopened.">
             await _asyncio.to_thread(_send_serial)
             return HTMLResponse(f'<p class="msg">↺ Reboot sent via {port}.</p>')
         except Exception as exc:
-            return HTMLResponse(f'<p style="color:#f85149">Serial reboot failed: {exc}</p>')
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">Serial reboot failed: {exc}</p>'
+            )
 
     @router.post("/dashboard/agents/{device_id}/capture", response_class=HTMLResponse)
     async def agent_capture(device_id: str) -> HTMLResponse:
         mcp_client = session_state.get_mcp_client(device_id)
         if mcp_client is None or not mcp_client.ready:
             return HTMLResponse(
-                '<p style="color:#f85149">Device not connected or MCP not ready.</p>'
+                '<p style="color:var(--cr-ink);font-weight:700">Device not connected or MCP not ready.</p>'
             )
         if not any("camera" in t or "photo" in t for t in mcp_client.tools):
             return HTMLResponse(
-                '<p style="color:#f85149">No camera tool available on this device.</p>'
+                '<p style="color:var(--cr-ink);font-weight:700">No camera tool available on this device.</p>'
             )
         try:
             result = await mcp_client.call_tool(
@@ -1570,27 +1608,37 @@ named page agent when its name is reopened.">
                 return HTMLResponse(
                     f'<img src="{result}" '
                     f'style="max-width:100%;border-radius:6px;margin-top:0.5rem">'
-                    f'<p style="color:#8b949e;font-size:0.8rem">Captured</p>'
+                    f'<p style="color:var(--cr-mute);font-size:0.8rem">Captured</p>'
                 )
-            return HTMLResponse(f'<p style="color:#c9d1d9">{result}</p>')
+            return HTMLResponse(f'<p style="color:var(--cr-ink)">{result}</p>')
         except Exception as exc:
-            return HTMLResponse(f'<p style="color:#f85149">Capture failed: {exc}</p>')
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">Capture failed: {exc}</p>'
+            )
 
     @router.post("/dashboard/agents/{device_id}/inject", response_class=HTMLResponse)
     async def agent_inject(device_id: str, text: str = Form(...)) -> HTMLResponse:
         if not text.strip():
-            return HTMLResponse('<p style="color:#f85149">Empty message.</p>')
+            return HTMLResponse('<p style="color:var(--cr-ink);font-weight:700">Empty message.</p>')
         injector = session_state.get_injector(device_id)
         if injector is None:
-            return HTMLResponse('<p style="color:#f85149">Device not connected.</p>')
+            return HTMLResponse(
+                '<p style="color:var(--cr-ink);font-weight:700">Device not connected.</p>'
+            )
         try:
             reply, img_path = await asyncio.wait_for(injector(text.strip()), timeout=90.0)
         except TimeoutError:
-            return HTMLResponse('<p style="color:#f85149">Timed out waiting for reply (>90s).</p>')
+            return HTMLResponse(
+                '<p style="color:var(--cr-ink);font-weight:700">Timed out waiting for reply (>90s).</p>'
+            )
         except Exception as exc:
-            return HTMLResponse(f'<p style="color:#f85149">Pipeline error: {exc}</p>')
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">Pipeline error: {exc}</p>'
+            )
         if not reply:
-            return HTMLResponse('<p style="color:#6e7681">Pipeline ran but produced no reply.</p>')
+            return HTMLResponse(
+                '<p style="color:var(--cr-mute)">Pipeline ran but produced no reply.</p>'
+            )
         # Show reply + the image captured *during this turn* only (img_path is None
         # unless this turn actually triggered a capture), so non-camera replies no
         # longer render a stale photo from an earlier turn.
@@ -1608,20 +1656,22 @@ named page agent when its name is reopened.">
     @router.post("/dashboard/agents/{device_id}/clear_history", response_class=HTMLResponse)
     async def agent_clear_history(device_id: str) -> HTMLResponse:
         await store.clear_history(device_id)
-        return HTMLResponse('<p style="color:#6e7681">History cleared.</p>')
+        return HTMLResponse('<p style="color:var(--cr-mute)">History cleared.</p>')
 
     @router.post("/dashboard/agents/{device_id}/speak", response_class=HTMLResponse)
     async def agent_speak(device_id: str, text: str = Form(...)) -> HTMLResponse:
         if not text.strip():
-            return HTMLResponse('<p style="color:#f85149">Empty message.</p>')
+            return HTMLResponse('<p style="color:var(--cr-ink);font-weight:700">Empty message.</p>')
         speak = session_state.get_speak(device_id)
         if speak is None:
-            return HTMLResponse('<p style="color:#f85149">Device not connected.</p>')
+            return HTMLResponse(
+                '<p style="color:var(--cr-ink);font-weight:700">Device not connected.</p>'
+            )
         try:
             await speak(text.strip())
             return HTMLResponse(f'<p class="msg">✓ sent: "{text.strip()}"</p>')
         except Exception as exc:
-            return HTMLResponse(f'<p style="color:#f85149">Error: {exc}</p>')
+            return HTMLResponse(f'<p style="color:var(--cr-ink);font-weight:700">Error: {exc}</p>')
 
     async def _json_text(request: Request) -> str | JSONResponse:
         """The non-empty ``text`` field of a JSON body, or the 400 to return."""
@@ -1688,14 +1738,14 @@ named page agent when its name is reopened.">
                 memory_cell = str(p.memory_window)
             return (
                 f'<tr><td><a href="/dashboard/personas/{p.name}" '
-                f'style="color:#58a6ff">{p.name}</a>{badge}</td>'
+                f'style="color:var(--cr-accent)">{p.name}</a>{badge}</td>'
                 f"<td>{llm_cell}</td><td>{tts_cell}</td>"
                 f"<td>{p.asr_provider}</td><td>{memory_cell}</td>"
-                f'<td><a href="/dashboard/personas/{p.name}" style="color:#58a6ff">edit</a>'
+                f'<td><a href="/dashboard/personas/{p.name}" style="color:var(--cr-accent)">edit</a>'
                 f' &nbsp; <a href="{html.escape(run_url(persona=p.name))}" '
                 f'hx-get="{html.escape(run_url(persona=p.name))}" hx-target="#conversation-host" '
                 f'hx-swap="innerHTML" data-conversation-open '
-                f'style="color:#58a6ff">launch</a></td></tr>'
+                f'style="color:var(--cr-accent)">launch</a></td></tr>'
             )
 
         rows = "".join(_persona_row(p) for p in personas) or (
@@ -1710,7 +1760,7 @@ named page agent when its name is reopened.">
 <tbody>{rows}</tbody>
 </table>
 <h3 style="margin-top:2rem">New persona</h3>
-<p style="color:#6e7681;font-size:0.8rem;margin:0 0 0.5rem">
+<p style="color:var(--cr-mute);font-size:0.8rem;margin:0 0 0.5rem">
   Creates a copy of <code>hub-default</code> that you then configure.
 </p>
 <div id="new-persona-result" role="status" aria-live="polite"></div>
@@ -1736,7 +1786,9 @@ named page agent when its name is reopened.">
             tts_model=base.tts_model if base else None,
         )
         if persona is None:
-            return HTMLResponse(f"<p style=\"color:#f85149\">Name '{name}' already taken.</p>")
+            return HTMLResponse(
+                f"<p style=\"color:var(--cr-ink);font-weight:700\">Name '{name}' already taken.</p>"
+            )
         if base is not None:
             # create_persona does not carry these; copy them so the new persona
             # is a faithful starting point.
@@ -1753,7 +1805,7 @@ named page agent when its name is reopened.">
             )
         return HTMLResponse(
             f'<p class="msg">✓ Created. <a href="/dashboard/personas/{persona.name}" '
-            f'style="color:#58a6ff">Configure {persona.name} →</a></p>'
+            f'style="color:var(--cr-accent)">Configure {persona.name} →</a></p>'
         )
 
     @router.get("/dashboard/personas/{name}", response_class=HTMLResponse)
@@ -1802,7 +1854,7 @@ named page agent when its name is reopened.">
             else ""
         )
         model_warning = (
-            '<p class="msg" style="color:#f85149">⚠ '
+            '<p class="msg" style="color:var(--cr-ink);font-weight:700">⚠ '
             f"<code>{html.escape(effective_model)}</code> is not in OpenRouter's model list any "
             "more. It was probably removed, and every turn on it will fail. Pick another "
             f"model and test it.{replacement_hint}</p>"
@@ -1819,7 +1871,7 @@ named page agent when its name is reopened.">
             and _uses_openrouter(config, persona.llm_provider)
         ):
             model_warning += (
-                '<p class="msg" style="color:#d29922">⚠ '
+                '<p class="msg" style="color:var(--cr-accent)">⚠ '
                 f"<code>{html.escape(effective_model)}</code> is a paid model and you can use "
                 "free ones only. Agents you own run a free stand-in for this persona, or are "
                 "refused when none is set up. Pick a free model, or ask an admin to tick "
@@ -1845,11 +1897,11 @@ named page agent when its name is reopened.">
                 f'<input type="checkbox" name="server_skills" value="{html.escape(_sn)}"'
                 f'{_ck} style="margin-top:0.2rem;width:auto">'
                 f"<span><strong>{html.escape(_sn)}</strong>"
-                f'<span style="color:#6e7681"> — {html.escape(_sd)}</span>'
+                f'<span style="color:var(--cr-mute)"> — {html.escape(_sd)}</span>'
                 "</span></label>"
             )
         skill_boxes = (
-            "".join(skill_rows) or '<p style="color:#6e7681">No server skills installed.</p>'
+            "".join(skill_rows) or '<p style="color:var(--cr-mute)">No server skills installed.</p>'
         )
 
         allowed_tools = persona.mcp_tools_allowlist_list  # None = safe defaults
@@ -1868,11 +1920,11 @@ named page agent when its name is reopened.">
                 f'<input type="checkbox" name="linked_agents" value="{html.escape(_aid)}"'
                 f'{" checked" if _aid in linked_now else ""} style="width:auto">'
                 f"<span><strong>{html.escape(_aid)}</strong>"
-                f'<span style="color:#6e7681"> — {_n} tools{_off}</span></span></label>'
+                f'<span style="color:var(--cr-mute)"> — {_n} tools{_off}</span></span></label>'
             )
         linked_boxes = (
             "".join(linked_rows)
-            or '<p style="color:#6e7681">No other agents connected right now.</p>'
+            or '<p style="color:var(--cr-mute)">No other agents connected right now.</p>'
         )
 
         prompt_val = html.escape(persona.system_prompt or "")
@@ -1889,11 +1941,11 @@ named page agent when its name is reopened.">
         used_by_html = _persona_used_by(used_by, _viewer_subject(request))
 
         body = f"""\
-<p><a href="/dashboard/personas" style="color:#58a6ff">← personas</a></p>
+<p><a href="/dashboard/personas" style="color:var(--cr-accent)">← personas</a></p>
 <h2>Edit persona: {name}</h2>
 <p><a href="{html.escape(run_url(persona=name))}" hx-get="{html.escape(run_url(persona=name))}"
   hx-target="#conversation-host" hx-swap="innerHTML" data-conversation-open
-  style="color:#58a6ff">▶ Launch as page agent</a> &nbsp;— talk to this persona in the browser,
+  style="color:var(--cr-accent)">▶ Launch as page agent</a> &nbsp;— talk to this persona in the browser,
   no hardware.</p>
 {used_by_html}
 <div id="save-result" role="status" aria-live="polite"></div>
@@ -1906,7 +1958,7 @@ named page agent when its name is reopened.">
       <input type="checkbox" name="transcription" value="1"{transcription_checked}
         style="margin-top:0.2rem;width:auto">
       <span><strong>Transcription mode</strong>
-      <span style="color:#6e7681"> — the device streams audio continuously and
+      <span style="color:var(--cr-mute)"> — the device streams audio continuously and
       the hub logs each utterance (ASR only, no LLM reply, no speech). Photos are
       captioned into the same transcript. The prompt, TTS, skills and linked
       agents below are ignored in this mode.</span></span>
@@ -1931,7 +1983,7 @@ named page agent when its name is reopened.">
       <div><label>LLM provider</label>{llm_select}</div>
       <div><label for="llm-model">LLM model{free_hint}</label>
         {model_input}
-        <button type="button" style="background:#1a4a6e"
+        <button type="button" style="background:var(--cr-blue)"
           hx-post="/dashboard/models/test" hx-include="[name=llm_model],[name=llm_provider]"
           hx-target="#persona-model-test" hx-swap="innerHTML"
           title="Ask the model a few voice-style questions, including one that needs a tool"
@@ -1961,7 +2013,7 @@ named page agent when its name is reopened.">
 
   <div class="form-section" data-assistant-only>
     <h3>Skills</h3>
-    <p style="color:#6e7681;font-size:0.8rem;margin:0">
+    <p style="color:var(--cr-mute);font-size:0.8rem;margin:0">
       Server-side tools this persona can call. All checked = all enabled.
     </p>
     {skill_boxes}
@@ -1970,7 +2022,7 @@ named page agent when its name is reopened.">
   <div class="form-section">
     <h3>Device tools</h3>
     <label>Device MCP tool allowlist (comma-separated)
-      <span style="color:#6e7681"> — blank = safe defaults (camera/photo/status
+      <span style="color:var(--cr-mute)"> — blank = safe defaults (camera/photo/status
       etc.; risky reboot/firmware/Wi-Fi/filesystem/exec tools excluded). List
       tools explicitly to run an admin/custom set, including risky ones.</span>
     </label>
@@ -1980,7 +2032,7 @@ named page agent when its name is reopened.">
 
   <div class="form-section" data-assistant-only>
     <h3>Linked agents</h3>
-    <p style="color:#6e7681;font-size:0.8rem;margin:0">
+    <p style="color:var(--cr-mute);font-size:0.8rem;margin:0">
       Borrow the non-destructive MCP tools of other connected agents (a robot,
       another page). Borrowed tool names are prefixed with the agent id.
     </p>
@@ -2105,7 +2157,9 @@ named page agent when its name is reopened.">
 
         refusal = await _reject_model(llm_model.strip(), request)
         if refusal:
-            return HTMLResponse(f'<p style="color:#f85149">{html.escape(refusal)}</p>', 403)
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">{html.escape(refusal)}</p>', 403
+            )
         if tts_provider == "openrouter" and _free_for(request):
             current = await store.get_persona_by_name(name)
             switching = current is None or current.tts_provider != "openrouter"
@@ -2114,7 +2168,7 @@ named page agent when its name is reopened.">
         if switching:
             # Cloud speech is billed per character; free mode means no new bills.
             return HTMLResponse(
-                '<p style="color:#f85149">Free models only: the OpenRouter voice is paid. '
+                '<p style="color:var(--cr-ink);font-weight:700">Free models only: the OpenRouter voice is paid. '
                 "An admin can allow paid models for you on the Operators page.</p>",
                 403,
             )
@@ -2131,7 +2185,9 @@ named page agent when its name is reopened.">
             tts_provider, tts_voice
         ) or persona_options.tts_model_problem(model_system, tts_model)
         if bad_voice:
-            return HTMLResponse(f'<p style="color:#f85149">{html.escape(bad_voice)}</p>', 400)
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">{html.escape(bad_voice)}</p>', 400
+            )
 
         ok = await store.update_persona(
             name,
@@ -2158,7 +2214,9 @@ named page agent when its name is reopened.">
         if ok:
             logger.info(f"Persona '{name}' updated via dashboard")
             return HTMLResponse('<p class="msg">✓ Saved.</p>')
-        return HTMLResponse(f"<p style=\"color:#f85149\">Persona '{name}' not found.</p>")
+        return HTMLResponse(
+            f"<p style=\"color:var(--cr-ink);font-weight:700\">Persona '{name}' not found.</p>"
+        )
 
     # ── Models ────────────────────────────────────────────────────────────────
 
@@ -2182,7 +2240,7 @@ named page agent when its name is reopened.">
 <p class="doc-muted">These buttons set the <strong>hub-default</strong> persona's model. To change
 another persona's model, edit it on the <a href="/dashboard/personas">Personas</a> page.</p>
 <p>Hub default: <strong id="current-model">{html.escape(current or "not set")}</strong>
-  <button type="button" style="background:#1a4a6e" hx-post="/dashboard/models/test"
+  <button type="button" style="background:var(--cr-blue)" hx-post="/dashboard/models/test"
     hx-vals='{{"model_id": ""}}' hx-target="#model-test" hx-swap="innerHTML"
     >Test current model</button></p>
 <p class="doc-muted">A test asks the model a greeting and, twice, a question that needs a
@@ -2274,7 +2332,7 @@ tool is not usable here.</p>
   <td>{m["context_k"]}k</td>
   <td>{m["price_in"]}</td>
   <td>
-    <button type="button" style="background:#1a4a6e"
+    <button type="button" style="background:var(--cr-blue)"
       hx-post="/dashboard/models/test"
       hx-vals='{{"model_id":"{m["id"]}"}}'
       hx-target="#model-test"
@@ -2326,7 +2384,7 @@ tool is not usable here.</p>
             and await _is_known_paid(model, api_key)
         ):
             return HTMLResponse(
-                f'<p class="msg" style="color:#f85149">Free mode is on: not testing the paid '
+                f'<p class="msg" style="color:var(--cr-ink);font-weight:700">Free mode is on: not testing the paid '
                 f"model <code>{html.escape(model)}</code>.</p>",
                 status_code=403,
             )
@@ -2334,7 +2392,7 @@ tool is not usable here.</p>
             llm = get_llm(provider, config, model_override=model)
         except Exception as exc:  # noqa: BLE001 - a bad provider is a result to show
             return HTMLResponse(
-                f'<p class="msg" style="color:#f85149">Could not set up {html.escape(provider)}: '
+                f'<p class="msg" style="color:var(--cr-ink);font-weight:700">Could not set up {html.escape(provider)}: '
                 f"{html.escape(str(exc))}</p>",
                 status_code=400,
             )
@@ -2350,7 +2408,9 @@ tool is not usable here.</p>
     ) -> HTMLResponse:
         refusal = await _reject_model(model_id, request)
         if refusal:
-            return HTMLResponse(f'<p style="color:#f85149">{html.escape(refusal)}</p>', 403)
+            return HTMLResponse(
+                f'<p style="color:var(--cr-ink);font-weight:700">{html.escape(refusal)}</p>', 403
+            )
         ok = await store.update_persona_model(persona, model_id)
         if ok:
             logger.info(f"Persona '{persona}' model set to {model_id!r}")
@@ -2889,7 +2949,7 @@ def _persona_used_by(rows: list[tuple[Agent, Persona | None]], viewer_subject: s
     for title, group in _group_agents(rows, viewer_subject):
         items = "".join(
             f'<li><a href="/dashboard/agents/{html.escape(quote(a.device_id, safe=""))}" '
-            f'style="color:#58a6ff">{html.escape(a.label or a.device_id)}</a> '
+            f'style="color:var(--cr-accent)">{html.escape(a.label or a.device_id)}</a> '
             f'<span class="badge badge-kind">{html.escape(a.kind)}</span></li>'
             for a, _p in group
         )
@@ -2984,7 +3044,7 @@ def _named_page_ownership_refusal(
     """
     return HTMLResponse(
         _claim_panel(agent, identity, role)
-        + '<p class="msg" style="color:#d29922">A named page agent always belongs to the '
+        + '<p class="msg" style="color:var(--cr-accent)">A named page agent always belongs to the '
         "person who named it. Remove it instead.</p>",
         status_code=409,
     )
@@ -3012,9 +3072,7 @@ def _render_agent_rows_data(
             if agent.kind != "xiaozhi"
             else ""
         )
-        device_cell = (
-            f'{kind_badge}<a href="/dashboard/agents/{device_id}" style="color:#58a6ff">{label}</a>'
-        )
+        device_cell = f'{kind_badge}<a href="/dashboard/agents/{device_id}" style="color:var(--cr-accent)">{label}</a>'
         if agent.pinned:
             device_cell += (
                 ' <span class="badge badge-kind" title="long-term: never pruned">kept</span>'
@@ -3037,7 +3095,7 @@ def _render_agent_rows_data(
             f'<span class="badge badge-tool">{html.escape(t)}</span>' for t in device_tools
         )
         skill_badges = "".join(f'<span class="badge badge-skill">{s}</span>' for s in skill_names)
-        tools_cell = (tool_badges + skill_badges) or '<span style="color:#6e7681">—</span>'
+        tools_cell = (tool_badges + skill_badges) or '<span style="color:var(--cr-mute)">—</span>'
 
         # Health and activity are independent from the on-demand voice socket.
         ws_connected = session_state.is_connected(agent.device_id)
@@ -3050,9 +3108,9 @@ def _render_agent_rows_data(
         )
         activity = session_state.get_device_activity(agent.device_id, agent.reported_activity)
         health_color = {
-            "healthy": "#3fb950",
-            "degraded": "#d29922",
-            "offline": "#6e7681",
+            "healthy": "var(--cr-ok)",
+            "degraded": "var(--cr-accent)",
+            "offline": "var(--cr-mute)",
         }[health]
         if agent.kind != "xiaozhi":
             # A bridged agent (browser page or robot) has no wake-word
@@ -3069,14 +3127,14 @@ def _render_agent_rows_data(
             if mcp_client and mcp_client.ready:
                 transport += f" · {len(mcp_client.tools)} MCP tools"
         fault_detail = (
-            f'<div style="font-size:0.75rem;color:#d29922">{html.escape(agent.health_fault)}</div>'
+            f'<div style="font-size:0.75rem;color:var(--cr-accent)">{html.escape(agent.health_fault)}</div>'
             if agent.health_fault and health == "degraded"
             else ""
         )
         conn_cell = (
             f'<span style="color:{health_color}">● {health.title()}</span>'
             f" · {activity.title()}"
-            f'<div style="font-size:0.75rem;color:#6e7681;margin-top:0.1rem">{transport}</div>'
+            f'<div style="font-size:0.75rem;color:var(--cr-mute);margin-top:0.1rem">{transport}</div>'
             f"{fault_detail}"
         )
 
@@ -3092,10 +3150,12 @@ def _render_agent_rows_data(
                 f"· {dev.turns} turns</div>"
             )
         else:
-            lat_cell = '<span style="color:#6e7681">—</span>'
+            lat_cell = '<span style="color:var(--cr-mute)">—</span>'
 
         owner_cell = (
-            html.escape(agent.owner) if agent.owner else '<span style="color:#6e7681">—</span>'
+            html.escape(agent.owner)
+            if agent.owner
+            else '<span style="color:var(--cr-mute)">—</span>'
         )
 
         # Spend cell — the same ledger for every kind of agent.
@@ -3103,7 +3163,7 @@ def _render_agent_rows_data(
         spend_cell = (
             f'${sp["cost_usd"]:.4f}<span class="model">{sp["calls"]} calls</span>'
             if sp
-            else '<span style="color:#6e7681">—</span>'
+            else '<span style="color:var(--cr-mute)">—</span>'
         )
 
         rows.append(f"""\
@@ -3265,7 +3325,7 @@ def _claim_panel(
         actions += (
             f'<form hx-post="/dashboard/agents/{device_id}/release" hx-target="#claim-panel" '
             'hx-swap="outerHTML" style="display:inline">'
-            f'<button type="submit" style="background:#30363d">{button}</button></form> '
+            f'<button type="submit" style="background:var(--cr-line)">{button}</button></form> '
         )
     may_claim = not agent.owner_subject or role == OperatorRole.ADMIN.value
     if identity is not None and not claimed_by_me and may_claim:
@@ -3294,7 +3354,7 @@ def _pin_form(device_id: str, pinned: bool) -> str:
 <form hx-post="/dashboard/agents/{device_id}/pin" hx-swap="outerHTML" style="display:inline"
       title="Long-term agents are never counted as stale or pruned">
   <input type="hidden" name="pinned" value="{"0" if pinned else "1"}">
-  <button type="submit" style="background:{"#1f6feb" if pinned else "#30363d"}">{label}</button>
+  <button type="submit" style="background:{"var(--cr-blue)" if pinned else "var(--cr-line)"}">{label}</button>
 </form>"""
 
 
@@ -3314,10 +3374,10 @@ def _tts_model_datalist(tts_provider: str, current: str, *, oob: bool = False) -
 
 
 _VERDICT_STYLE = {
-    "usable": ("#3fb950", "✓ Usable for voice"),
-    "slow": ("#d29922", "⚠ Slow"),
-    "unreliable": ("#d29922", "⚠ Unreliable"),
-    "unusable": ("#f85149", "✗ Not usable"),
+    "usable": ("var(--cr-ok)", "✓ Usable for voice"),
+    "slow": ("var(--cr-accent)", "⚠ Slow"),
+    "unreliable": ("var(--cr-accent)", "⚠ Unreliable"),
+    "unusable": ("var(--cr-ink)", "✗ Not usable"),
 }
 
 
@@ -3328,9 +3388,9 @@ def _render_model_check(result: ModelCheck) -> str:
         "<tr>"
         f"<td>{html.escape(p.prompt)}</td>"
         + (
-            '<td style="color:#3fb950">✓</td>'
+            '<td style="color:var(--cr-ok)">✓</td>'
             if p.ok
-            else f'<td style="color:#f85149">✗ {html.escape(p.problem or "failed")}</td>'
+            else f'<td style="color:var(--cr-ink);font-weight:700">✗ {html.escape(p.problem or "failed")}</td>'
         )
         + f"<td>{'—' if p.first_text_s is None else f'{p.first_text_s:.1f}s'}</td>"
         f"<td>{p.total_s:.1f}s</td>"
