@@ -11,7 +11,10 @@
 	email {$ACME_EMAIL}
 }
 
-{$AGENT_HUB_PUBLIC_HOST} {
+# AGENT_HUB_PUBLIC_ALIAS is a second name for the same devices. Only this
+# proxy reads it: the voice URL the hub hands out still uses PUBLIC_HOST.
+# Unset, it is "localhost", which Caddy serves from its own internal CA.
+{$AGENT_HUB_PUBLIC_HOST}, {$AGENT_HUB_PUBLIC_ALIAS:localhost} {
 	encode zstd gzip
 
 	# Voice sessions (WebSocket upgrade) and the image explain endpoint.
