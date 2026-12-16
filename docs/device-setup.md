@@ -150,6 +150,11 @@ If the device does not appear:
 - If the server has an enrollment token set, look for
   `Rejected check-in ... invalid enrollment token` in the logs — that means
   the `?enrollment_token=` part of the OTA URL is missing or wrong
+  (it is checked on every check-in, so a board that is already enrolled still
+  needs it)
+- If the board says "failed to open http connection" and the log shows nothing,
+  the request never arrived: check the hostname resolves, the Wi-Fi allows
+  443, and the address is `https://` ending in `/xiaozhi/ota/`
 
 ## Step 5 — Start a voice session
 

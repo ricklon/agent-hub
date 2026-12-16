@@ -520,4 +520,56 @@ via `-DSDKCONFIG=$bdir/sdkconfig`. Switching boards is now safe and fast
 
 ---
 
-*Last updated: 2026-05-30*
+### A board that cannot connect and a board that is refused look alike
+
+**What happened:** A board showed "failed to open http connection" and the
+person setting it up assumed the hub was down. The hub's log was empty.
+
+**Root cause / how to tell:** The two failures leave different traces.
+- *Nothing in the hub or Caddy log:* the request never arrived. Look at the
+  name (`hub.coachablerobots.org` had no DNS record, so every board pointed
+  at it failed this way), the Wi-Fi (captive portals, blocked 443), and an
+  `http://` address (it redirects to https, which some firmware will not
+  follow).
+- *`Rejected check-in ... invalid enrollment token`:* the board got through.
+  The token is checked on **every** check-in, before the hub looks up who the
+  device is, so a board that is already enrolled still needs
+  `?enrollment_token=` on its OTA URL. A missing token and a wrong one read
+  the same.
+
+**Fix:** Watch the live log while the person retries, then read which of the
+two it is. `!status` on the board prints the OTA URL it is using.
+
+---
+
+### Wrangler cannot create DNS records
+
+**What happened:** "Use wrangler" for a new hostname went nowhere: wrangler is
+the Workers tool and has no DNS commands, and its saved login had expired.
+
+**Fix:** Use the Cloudflare connector, the `cf` CLI, or an API token with
+DNS edit on that one zone. A device hostname must be a **DNS-only** (grey
+cloud) A record pointing at the droplet, so Caddy can issue its own
+certificate and voice WebSockets are not proxied. Then add the name to
+Caddy with `AGENT_HUB_PUBLIC_ALIAS` (see `deployment.md`), not by editing
+`AGENT_HUB_PUBLIC_HOST`: that one also builds the `wss://` URL boards are
+given.
+
+---
+
+### Cloudflare Access sends no code to an address its policy does not list
+
+**What happened:** An operator reported no one-time PIN email arriving. The
+address they typed had one letter different from the one in the Access
+policy, and the hub's operator list.
+
+**Why it looks like a mail problem:** Access says nothing for an address
+that is not allowed; the page just waits for a code that is never sent.
+
+**Fix:** Check the spelling against `dashboard_operators` (read-only) and the
+Access policy before suspecting mail delivery. A first sign-in also creates
+the operator row with the default role, so a changed role shows up there.
+
+---
+
+*Last updated: 2026-12-16*
