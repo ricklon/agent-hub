@@ -2,7 +2,7 @@
 
 CONVERSATION_CSS = """
 #conversation-panel{position:fixed;right:0;top:0;bottom:0;width:min(460px,100vw);
-  box-sizing:border-box;overflow-y:auto;background:#0f172a;border-left:1px solid #334155;
+  box-sizing:border-box;overflow-y:auto;background:var(--cr-panel);border-left:1px solid var(--cr-line);
   box-shadow:-12px 0 40px #0005;padding:1.25rem;z-index:50}
 #conversation-panel header{flex-direction:row;align-items:flex-start}
 #conversation-panel h2{margin:0;overflow-wrap:anywhere}
@@ -10,13 +10,13 @@ CONVERSATION_CSS = """
 #conversation-panel button{margin:.35rem .25rem .35rem 0}
 #conversation-panel textarea{width:100%;box-sizing:border-box}
 #conversation-panel label{display:block;margin:.7rem 0}
-.conversation-status{padding:1rem 0;border-bottom:1px solid #334155}
-.conversation-status small{color:#94a3b8}.voice-warning{color:#fbbf24;white-space:pre-wrap}
+.conversation-status{padding:1rem 0;border-bottom:1px solid var(--cr-line)}
+.conversation-status small{color:var(--cr-mute)}.voice-warning{color:var(--cr-accent);white-space:pre-wrap}
 .conversation-history{max-height:32vh;overflow:auto;margin:1rem 0}
-.conversation-message{border-bottom:1px solid #334155;padding:.5rem 0}
+.conversation-message{border-bottom:1px solid var(--cr-line);padding:.5rem 0}
 .conversation-message p{white-space:pre-wrap;margin:.3rem 0}
-.conversation-message strong{color:#7dd3fc;font-size:.8rem}
-.conversation-tests{margin-top:1rem;border-top:1px solid #334155}
+.conversation-message strong{color:var(--cr-accent);font-size:.8rem}
+.conversation-tests{margin-top:1rem;border-top:1px solid var(--cr-line)}
 #voice-preview audio{width:100%}
 @media(min-width:1000px){body:has(#conversation-panel){padding-right:490px}}
 """
